@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -152,7 +152,21 @@ function AmountPanel({
   }
 
   const bySize = sizes.length > 0;
+  // One tap, one use: a second tap while the first is saving would take the glass twice.
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
   const submit = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    try {
+      await save();
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  };
+  const save = async () => {
     setError(null);
     if (bySize && part) {
       if (!size) return setError('Choose the size you cut from.');
@@ -268,6 +282,7 @@ function AmountPanel({
         }
         variant={mixWarning !== null ? 'danger' : 'primary'}
         onPress={submit}
+        disabled={saving}
       />
     </View>
   );

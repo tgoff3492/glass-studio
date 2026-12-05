@@ -159,6 +159,19 @@ export async function syncNow(): Promise<void> {
   }
 }
 
+/**
+ * After a backup is restored over this device's records: if she's signed in, send
+ * everything that was restored and catch up on anything else from the cloud.
+ */
+export async function afterRestore(): Promise<void> {
+  if (!db || !user) return;
+  stopLive();
+  await prepareForAccount(db, user.uid);
+  await refreshPending();
+  startLive();
+  schedulePush(0);
+}
+
 /** Listens for changes from her other device, starting after the last one this device saw. */
 function startLive() {
   if (!db || !user || stopListening) return;

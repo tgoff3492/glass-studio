@@ -44,7 +44,7 @@ export function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props)
         <Column style={styles.form}>
           <Field
             label="Project name"
-            placeholder="Sunflower panel"
+            placeholder="Type a name, like Sunflower panel"
             value={input.name}
             onChangeText={(t) => {
               setInput({ ...input, name: t });

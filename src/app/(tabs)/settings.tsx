@@ -12,6 +12,7 @@ import { parseMoney } from '@/domain/costing';
 import { describeLastBackup } from '@/domain/backupFormat';
 import { backupsSupported, restoreBackup, shareBackup } from '@/lib/backup';
 import { dataChanged, onDataChanged } from '@/lib/dataChanged';
+import { afterRestore } from '@/lib/sync/manager';
 import { space, type, useColors } from '@/theme/theme';
 
 type Counts = Awaited<ReturnType<typeof countEverything>>;
@@ -59,8 +60,9 @@ export default function SettingsScreen() {
     const r = await restoreBackup(db);
     setBusy(null);
     if (r.status === 'restored') {
+      afterRestore().catch(() => {});
       const { glass, projects } = r.info.counts;
-      setMessage({ text: `Restored: ${glass} glass and ${projects} projects from ${r.info.createdAt.slice(0, 10)}.`, good: true });
+      setMessage({ text: `Restored: ${glass} glass and ${plural(projects, 'project')} from ${r.info.createdAt.slice(0, 10)}.`, good: true });
     } else if (r.status === 'failed') setMessage({ text: r.message, good: false });
     load();
   };
@@ -88,7 +90,7 @@ export default function SettingsScreen() {
             </Text>
             {counts && (
               <Text style={[styles.small, { color: c.muted }]}>
-                {`${counts.glass} glass · ${counts.supplies} supplies · ${counts.projects} projects`}
+                {`${counts.glass} glass · ${plural(counts.supplies, 'supply', 'supplies')} · ${plural(counts.projects, 'project')}`}
               </Text>
             )}
             {busy ? (
@@ -258,3 +260,5 @@ const styles = StyleSheet.create({
   dialog: { borderRadius: 16, borderWidth: 1, padding: space.lg, gap: space.md, maxWidth: 520, width: '100%', alignSelf: 'center' },
   dialogTitle: { fontSize: type.heading, fontWeight: '700' },
 });
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

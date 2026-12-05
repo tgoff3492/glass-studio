@@ -142,7 +142,7 @@ export function GlassForm({ initial, itemId, submitLabel, onSubmit, onCancel }: 
 
           <Field
             label="Color name"
-            placeholder="Deep Royal Blue Transparent"
+            placeholder="Type the color, or look it up above"
             value={input.color_name}
             onChangeText={(t) => set('color_name', t)}
             error={errors.color_name}

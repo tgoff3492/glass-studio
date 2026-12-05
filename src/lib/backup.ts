@@ -7,6 +7,7 @@ import { LATEST_VERSION } from '@/db/migrations';
 import { runMigrations } from '@/db/runMigrations';
 import { SETTING, countEverything, setSetting } from '@/db/settingsRepo';
 import { backupsDir, snapshotDatabase } from '@/db/snapshot';
+import { forgetSyncAfterRestore } from '@/db/syncRepo';
 import { BACKUP_FORMAT, backupFileName, readBackup, writeBackup, type BackupInfo } from '@/domain/backupFormat';
 
 import { logError } from './errorLog';
@@ -131,6 +132,9 @@ export async function restoreBackup(db: SQLiteDatabase): Promise<RestoreOutcome>
     } finally {
       await incoming.closeAsync();
     }
+    // The backup carries the sync bookkeeping of the device and moment it was made. Start
+    // that afresh so sync sends what was restored and this device keeps its own identity.
+    await forgetSyncAfterRestore(db);
 
     // Swap the photos: the restored data only knows the photos in the backup.
     const photos = photosDir();

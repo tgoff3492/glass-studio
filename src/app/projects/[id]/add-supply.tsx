@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,12 +29,23 @@ export default function UseSupplyScreen() {
     listSupplies(db, { search }).then(setItems);
   }, [db, search]);
 
+  // One tap, one use: a second tap while the first is saving would take the supply twice.
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
   const use = async (s: Supply) => {
+    if (busy.current) return;
     const q = parseAmount(qty);
     if (q === null || q <= 0) return setError('Enter how much you used.');
-    const r = await takeSupply(db, id, s.id, q);
-    if (r.ok) router.back();
-    else setError(r.message);
+    busy.current = true;
+    setSaving(true);
+    try {
+      const r = await takeSupply(db, id, s.id, q);
+      if (r.ok) router.back();
+      else setError(r.message);
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -95,7 +106,7 @@ export default function UseSupplyScreen() {
                 autoFocus
               />
               {error && <Text style={[styles.error, { color: c.danger }]}>{error}</Text>}
-              <Button label="Use this supply" onPress={() => use(item)} />
+              <Button label="Use this supply" onPress={() => use(item)} disabled={saving} />
             </View>
           )}
         </Column>

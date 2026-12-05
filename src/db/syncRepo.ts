@@ -78,6 +78,29 @@ export async function prepareForAccount(db: QueryDb, uid: string): Promise<boole
   return true;
 }
 
+/**
+ * Turns change tracking back on. The flag that pauses it while changes from the other
+ * device go in is stored in the database, so if the app is closed or crashes mid-way it
+ * would stay paused and nothing made on this device would sync again. Run at every launch.
+ */
+export async function resumeChangeTracking(db: QueryDb): Promise<void> {
+  await setSyncState(db, 'applying', '0');
+}
+
+/**
+ * After a backup is restored, the sync bookkeeping in it belongs to whichever device made
+ * the backup and to the moment it was made. Forget it: this device gets a new id (so a
+ * backup from her iPad doesn't make the iPhone ignore the iPad's changes), and the next
+ * prepareForAccount sends everything restored and catches up on the rest from the cloud.
+ */
+export async function forgetSyncAfterRestore(db: QueryDb): Promise<void> {
+  await db.runAsync("DELETE FROM sync_state WHERE key IN ('device_id', 'uid', 'pulled_through')", []);
+  await db.runAsync('DELETE FROM sync_outbox', []);
+  await db.runAsync('DELETE FROM sync_retry', []);
+  await db.runAsync('DELETE FROM sync_photos', []);
+  await resumeChangeTracking(db);
+}
+
 export async function pendingCount(db: QueryDb): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM sync_outbox', []);
   return r?.n ?? 0;

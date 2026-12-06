@@ -1,11 +1,18 @@
 """Turns data.json, light.json and frost.png into the TypeScript the app draws from:
-src/domain/chartresWindow.ts and src/domain/frostTexture.ts."""
-import base64, json, os, random, re
+src/domain/chartresWindow.ts and src/domain/frostTexture.ts. Also writes welcome.json,
+the same data for the mock-up page's playable preview (preview.py).
+
+Besides the drawing, this decides the welcome's choreography, so the app and the preview
+play exactly the same: which pieces arrive together, when each arrives and from where,
+and how the light shimmers once the window is whole."""
+import base64, json, math, os, random, re
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', '..', 'src', 'domain')
 D = json.load(open(os.path.join(HERE, 'data.json')))
 L = json.load(open(os.path.join(HERE, 'light.json')))
+rnd = random.Random(1145)
 
 def shade(h, f):
     c = [int(h[i:i + 2], 16) for i in (1, 3, 5)]
@@ -18,67 +25,189 @@ VAR = [(0.42, 0.36), (0.6, 0.5), (0.38, 0.62)]
 used = sorted({(p[1], p[2]) for p in D['pieces']})
 grads = {f'{c}{v}': [VAR[v][0], VAR[v][1], shade(D['pal'][c], 0.34), D['pal'][c], shade(D['pal'][c], -0.45)] for c, v in used}
 
+def points(d):
+    """Every vertex of a path made of M (absolute) and l (relative) moves, per subpath."""
+    out = []
+    for sub in re.findall(r'M[^M]*', d):
+        nums = [float(n) for n in re.findall(r'-?\d+(?:\.\d+)?', sub)]
+        x, y = nums[0], nums[1]
+        pts = [(x, y)]
+        for i in range(2, len(nums) - 1, 2):
+            x += nums[i]; y += nums[i + 1]
+            pts.append((x, y))
+        out.append(pts)
+    return out
+
+def first_point(d):
+    n = re.findall(r'-?\d+(?:\.\d+)?', d)
+    return float(n[0]), float(n[1])
+
 def box_of(paths, dots, pad=3):
     xs, ys = [], []
     for d in paths:
-        for sub in re.findall(r'M[^M]*', d):
-            nums = [float(n) for n in re.findall(r'-?\d+(?:\.\d+)?', sub)]
-            x, y = nums[0], nums[1]
-            xs.append(x); ys.append(y)
-            for i in range(2, len(nums) - 1, 2):
-                x += nums[i]; y += nums[i + 1]
-                xs.append(x); ys.append(y)
+        for sub in points(d):
+            xs += [p[0] for p in sub]; ys += [p[1] for p in sub]
     for x, y, r, *_ in dots:
         xs += [x - r, x + r]; ys += [y - r, y + r]
     x0, y0 = int(min(xs) - pad), int(min(ys) - pad)
     return [x0, y0, int(max(xs) + pad + 1) - x0, int(max(ys) + pad + 1) - y0]
 
-groups = []
+def centre(d):
+    pts = [p for sub in points(d) for p in sub]
+    return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+
+def kmeans(xy, k, seed):
+    """Split pieces into k clumps of neighbours, so a ground or border arrives a few pieces at a time."""
+    xy = np.array(xy)
+    r = np.random.default_rng(seed)
+    c = xy[r.choice(len(xy), k, replace=False)]
+    for _ in range(40):
+        lab = np.argmin(((xy[:, None] - c[None]) ** 2).sum(-1), axis=1)
+        c = np.array([xy[lab == i].mean(0) if (lab == i).any() else c[i] for i in range(k)])
+    return lab
+
+# ---- chunks: what flies in together ----------------------------------------------------
+# Scenes, figures and the rose's roundels arrive whole, the way a glazier sets a finished
+# panel; the plain grounds and the borders arrive a dozen pieces at a time.
+chunks = []
 for g in D['groups']:
     gid = g['id']
     ps = [p for p in D['pieces'] if p[0] == gid]
     if not ps:
         continue
-    runs = []
-    for _, c, v, d, thin in ps:
-        k = f'{c}{v}'
-        if runs and runs[-1][0] == k and runs[-1][1] == thin:
-            runs[-1][2] += d
-        else:
-            runs.append([k, thin, d])
-    paint = {}
-    for _, d, w, op in (p for p in D['paint'] if p[0] == gid):
-        paint.setdefault((w, op), []).append(d)
-    dots = [p[1:] for p in D['dots'] if p[0] == gid]
-    groups.append({
-        'id': gid, 'ring': g['ring'], 'cx': g['cx'], 'cy': g['cy'],
-        'box': box_of([p[3] for p in ps], dots),
-        'runs': runs,
-        'paint': [[''.join(ds), w, op] for (w, op), ds in paint.items()],
-        'dots': dots,
-    })
+    pt = [p for p in D['paint'] if p[0] == gid]
+    dt = [p for p in D['dots'] if p[0] == gid]
+    split = gid.endswith('-ground') or gid.endswith('-border')
+    if split:
+        cs = [centre(p[3]) for p in ps]
+        k = max(2, round(len(ps) / 12))
+        lab = kmeans(cs, k, seed=len(chunks))
+        cents = [np.mean([cs[i] for i in range(len(ps)) if lab[i] == j], axis=0) for j in range(k)]
+        near = lambda x, y: int(np.argmin([(x - c[0]) ** 2 + (y - c[1]) ** 2 for c in cents]))
+        parts = [([ps[i] for i in range(len(ps)) if lab[i] == j],
+                  [q for q in pt if near(*first_point(q[1])) == j],
+                  [q for q in dt if near(q[1], q[2]) == j]) for j in range(k)]
+    else:
+        parts = [(ps, pt, dt)]
+    for j, (pp, ptt, dtt) in enumerate(parts):
+        if not pp:
+            continue
+        runs = []
+        for _, c, v, d, thin in pp:
+            key = f'{c}{v}'
+            if runs and runs[-1][0] == key and runs[-1][1] == thin:
+                runs[-1][2] += d
+            else:
+                runs.append([key, thin, d])
+        paint = {}
+        for _, d, w, op in ptt:
+            paint.setdefault((w, op), []).append(d)
+        dots = [q[1:] for q in dtt]
+        box = box_of([p[3] for p in pp], dots)
+        cx, cy = (round(box[0] + box[2] / 2, 1), round(box[1] + box[3] / 2, 1)) if split else (g['cx'], g['cy'])
+        chunks.append({
+            'id': gid if not split else f'{gid}{j}', 'group': gid, 'ring': g['ring'], 'cx': cx, 'cy': cy,
+            'box': box, 'runs': runs,
+            'paint': [[''.join(ds), w, op] for (w, op), ds in paint.items()],
+            'dots': dots,
+        })
 
-# The frosted panes round the window: each gets a faint white or blue tint, as poured glass varies.
-rr = random.Random(3)
-panes = [[d, 1 if rr.random() < 0.6 else 0, round(rr.uniform(0.03, 0.12), 2)] for d in D['panes']]
+# ---- choreography ----------------------------------------------------------------------
+FLIGHT_MS = 900          # each chunk's flight, start to settled
+FRAME_MS = 600           # the frosted frame fading in first
+ROSE = (0, -160)
+def arrival(c):
+    """When a chunk sets off, in ms. The lancets build from the sill up, all three at
+    once, each panel's ground and border just before its scene, its figures just after.
+    Then the rose fills from its centre out."""
+    ring, x, y = c['ring'], c['cx'], c['cy']
+    jitter = rnd.uniform(0, 160)
+    if c['group'].startswith('R-'):
+        r = math.hypot(x - ROSE[0], y - ROSE[1])
+        a = (math.atan2(y - ROSE[1], x - ROSE[0]) + math.pi * 2.5) % (2 * math.pi)
+        return 2900 + r / 63 * 650 + a / (2 * math.pi) * 260 + jitter * 0.5
+    up = min(1, max(0, (226 - y) / 260))          # 0 at the sill, 1 at the lancets' tips
+    lancet = {'P': 0, 'I': 90, 'J': 45}[c['group'][0]]
+    layer = {0: 0, 3: 60, 1: 220, 2: 420}[ring]
+    return FRAME_MS * 0.6 + up * 2200 + lancet + layer + jitter
+
+MID = (0, -20)
+for c in chunks:
+    c['t'] = round(arrival(c))
+    ox, oy = c['cx'] - MID[0], c['cy'] - MID[1]
+    ln = math.hypot(ox, oy) or 1
+    ux, uy = (ox / ln, oy / ln)
+    if c['ring'] == 0 and not c['group'].startswith('R-'):
+        ux, uy = ux * 0.5, uy * 0.5 + 0.7    # grounds rise mostly from below
+        n = math.hypot(ux, uy); ux, uy = ux / n, uy / n
+    far = rnd.uniform(150, 260) + ln * 0.35
+    side = rnd.uniform(-60, 60)
+    turn = rnd.uniform(-1, 1) * (22 if c['ring'] == 0 else 55)
+    c['from'] = [round(ux * far - uy * side), round(uy * far + ux * side), round(turn), 0.62]
+chunks.sort(key=lambda c: c['t'])    # also the drawing order: later arrivals lie on top
+# Keep the original layering where it matters: grounds under scenes under figures.
+chunks.sort(key=lambda c: {0: 0, 3: 1, 1: 2, 2: 3}[c['ring']])
+ASSEMBLED_MS = max(c['t'] for c in chunks) + FLIGHT_MS
+
+# ---- the light, and how it shimmers ----------------------------------------------------
+lr = random.Random(77)
+shafts = []
+for i in range(0, len(L['shafts']), 3):
+    beams = L['shafts'][i:i + 3]
+    pts = [p for b in beams for sub in [[(float(a), float(b_)) for a, b_ in re.findall(r'(-?[\d.]+) (-?[\d.]+)', b['d'])]] for p in sub]
+    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+    y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+    shafts.append({'beams': [b['d'] for b in beams], 'c': beams[0]['c'], 'o': beams[0]['o'],
+                   'box': [math.floor(x0), math.floor(y0), math.ceil(x1 - x0) + 1, math.ceil(y1 - y0) + 1],
+                   # each shaft breathes on its own slow beat, so together they shimmer
+                   'period': lr.randrange(2600, 4600, 100), 'delay': lr.randrange(0, 2000, 100),
+                   'low': round(lr.uniform(0.45, 0.65), 2), 'drift': round(lr.uniform(3, 8), 1)})
+pools = [dict(p, period=lr.randrange(3400, 5600, 100), delay=lr.randrange(0, 2400, 100)) for p in L['pools']]
+BLOOM = {'cx': 0, 'cy': -20, 'rx': 270, 'ry': 340}
+
+# Glints: small sparks of sun caught in the glass, on light and gold pieces across the
+# window, each twinkling in its turn.
+cand = []
+for p in D['pieces']:
+    if p[1] in ('W0', 'W2', 'Y0', 'F0') and not p[4]:
+        x, y = centre(p[3])
+        cand.append((x, y))
+lr.shuffle(cand)
+glints = []
+for x, y in cand:
+    if all(math.hypot(x - g[0], y - g[1]) > 34 for g in glints):
+        glints.append([round(x, 1), round(y, 1), round(lr.uniform(5, 9), 1), lr.randrange(0, 4000, 100), lr.randrange(2400, 4200, 100)])
+    if len(glints) == 16:
+        break
+
+light = {'bloom': BLOOM, 'shafts': shafts, 'pools': pools, 'glints': glints}
+timing = {'frameMs': FRAME_MS, 'flightMs': FLIGHT_MS, 'assembledMs': ASSEMBLED_MS}
+frame_rr = random.Random(3)
+panes = [[d, 1 if frame_rr.random() < 0.6 else 0, round(frame_rr.uniform(0.03, 0.12), 2)] for d in D['panes']]
 frame = {
     'outer': D['outer'], 'outerIn': D['outerIn'], 'open': D['open'],
     'lancets': D['lancets'], 'rose': D['rose'], 'bars': D['bars'],
     'panes': panes, 'paneLeads': ''.join(D['panes']),
 }
+for c in chunks:
+    del c['group']
+
 j = lambda v: json.dumps(v, separators=(',', ':'))
 ts = f'''// GENERATED by scripts/chartres-window/emit.py. Don't edit by hand: change the generator and run it again.
 //
 // The window on the welcome screen, after the west front of Chartres Cathedral: three lancets of
 // 1145-55 (the Passion on the left, the life of Christ in the middle, the Tree of Jesse on the right)
 // under the west rose of about 1215 (Christ as judge in the middle). Simplified to fit a phone.
-// Everything is in the window's own units, the box VIEWBOX describes.
+// Everything is in the window's own units, the box VIEWBOX describes. Times are in ms.
 
 /** x, y, width, height of the window. */
 export const VIEWBOX = {j(D['vb'])} as const;
 
 /** The light that falls through the window, in the same units: wider and much taller than it. */
 export const LIGHT_VIEWBOX = [-480, -272, 960, 1040] as const;
+
+/** How the window comes together: the frame fades in, then each piece flies for flightMs; all are set by assembledMs. */
+export const TIMING = {j(timing)} as const;
 
 /** Radial gradient for each cut of glass: centre x, centre y, then lit, base and dark colours. */
 export const GRADIENTS: Record<string, [number, number, string, string, string]> = {j(grads)};
@@ -91,6 +220,10 @@ export type GlassGroup = {{
   cy: number;
   /** x, y, width, height that holds every piece, paint stroke and dot. */
   box: [number, number, number, number];
+  /** When it sets off, ms after the welcome starts. */
+  t: number;
+  /** Where it flies in from: dx, dy (window units), turn (degrees), starting scale. */
+  from: [number, number, number, number];
   /** Glass: gradient key, 1 for a thin lead line, path. */
   runs: [string, 0 | 1, string][];
   /** Painted lines (faces, folds): path, width, opacity. */
@@ -99,8 +232,8 @@ export type GlassGroup = {{
   dots: [number, number, number, string, number][];
 }};
 
-/** The glass, in the order it's drawn. Each group flies in as one. */
-export const GROUPS: GlassGroup[] = {j(groups)};
+/** The glass, in the order it's drawn: scenes, a dozen pieces of ground, a figure. Each flies in as one. */
+export const GROUPS: GlassGroup[] = {j(chunks)};
 
 /** The stonework and frosted glass round the window, and the iron bars across it. */
 export const FRAME = {j(frame)} as {{
@@ -116,10 +249,26 @@ export const FRAME = {j(frame)} as {{
   paneLeads: string;
 }};
 
-/** Colored light falling from the window: shafts, and pools where they land. */
-export const LIGHT = {j(L)} as {{
-  shafts: {{ d: string; c: string; o: number }}[];
-  pools: {{ cx: number; cy: number; rx: number; ry: number; c: string; o: number }}[];
+export type Shaft = {{
+  /** Three beams, wide to narrow, so the shaft's edges are soft. */
+  beams: string[];
+  c: string;
+  o: number;
+  box: [number, number, number, number];
+  /** One slow breath, ms; when it starts; how dim it gets (of full); how far it sways sideways. */
+  period: number;
+  delay: number;
+  low: number;
+  drift: number;
+}};
+
+/** Colored light falling from the window, in LIGHT_VIEWBOX units, and how it shimmers. */
+export const LIGHT = {j(light)} as {{
+  bloom: {{ cx: number; cy: number; rx: number; ry: number }};
+  shafts: Shaft[];
+  pools: {{ cx: number; cy: number; rx: number; ry: number; c: string; o: number; period: number; delay: number }}[];
+  /** Sparks of sun in the glass: x, y, size, delay, period. */
+  glints: [number, number, number, number, number][];
 }};
 '''
 open(os.path.join(OUT, 'chartresWindow.ts'), 'w').write(ts)
@@ -128,4 +277,8 @@ open(os.path.join(OUT, 'frostTexture.ts'), 'w').write(
     "// GENERATED by scripts/chartres-window/emit.py from frost.png: the grain of frosted glass,\n"
     "// a tile that repeats without seams. Inline so it draws the same on phones and the web.\n"
     f"export const FROST_PNG = 'data:image/png;base64,{frost}';\n")
-print(len(groups), 'groups', len(grads), 'gradients', len(ts), 'bytes')
+json.dump({'vb': D['vb'], 'timing': timing, 'grads': grads, 'groups': chunks, 'frame': frame, 'light': light,
+           'frost': 'data:image/png;base64,' + frost},
+          open(os.path.join(HERE, 'welcome.json'), 'w'), separators=(',', ':'))
+print(len(chunks), 'chunks', len(glints), 'glints', 'assembled at', ASSEMBLED_MS, 'ms', len(ts), 'bytes')
+print(sorted(c['t'] for c in chunks)[:5], sorted(c['t'] for c in chunks)[-5:])

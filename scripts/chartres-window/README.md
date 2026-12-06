@@ -33,3 +33,28 @@ python3 emit.py   # -> src/domain/chartresWindow.ts and frostTexture.ts
 
 Every step is seeded, so running it again gives the same window. `geom.py` holds the
 shared shapes (arches, hand-cut pieces, ellipses).
+
+## The animation
+
+`emit.py` also times the welcome animation, so the app and the preview play the same
+thing. It splits the big background panels into chunks, gives every chunk a start time
+and a place it flies in from, and groups the light into beams that shimmer once the
+window is whole:
+
+- The three lancets build from the sill up, together: ground, then border, then
+  medallions, then figures.
+- The rose fills from its centre out.
+- The lead closes over it, and the light starts breathing through: beams sway, pools
+  on the floor brighten and dim, and a few sparks catch in the glass.
+
+With Reduce Motion on, the pieces fade in place in about half the time and the light
+stays still.
+
+To watch it without building the app, run `emit.py` (it also writes `welcome.json`),
+then serve this folder and open `preview.html`:
+
+```
+python3 -m http.server 8000   # then open http://localhost:8000/preview.html
+```
+
+It needs `numpy` as well, for splitting the panels.

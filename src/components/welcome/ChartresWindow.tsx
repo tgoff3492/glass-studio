@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { Animated } from 'react-native';
+import { memo, useEffect, useState } from 'react';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, {
   Circle,
   ClipPath,
@@ -25,6 +25,7 @@ import { FROST_PNG } from '@/domain/frostTexture';
 // to the width it's given.
 
 const LEAD = '#0D111C';
+const native = Platform.OS !== 'web';
 const PAINT = '#2A1A10';
 const box = (b: readonly number[]) => b.join(' ');
 
@@ -183,8 +184,8 @@ export function WindowSweep({ width, sweep }: { width: number; sweep: Animated.V
   );
 }
 
-/** Width of the light for a window this wide; it starts at the window's top-left less this offset. */
-export function lightLayout(windowWidth: number) {
+/** Where the light layer sits for a window this wide, relative to the window's top-left. */
+function lightLayout(windowWidth: number) {
   const s = windowWidth / VIEWBOX[2];
   return {
     left: (LIGHT_VIEWBOX[0] - VIEWBOX[0]) * s,
@@ -194,41 +195,198 @@ export function lightLayout(windowWidth: number) {
   };
 }
 
+/** Position of a box (in light or window units, measured from `origin`) on screen. */
+function place(b: readonly number[], origin: readonly number[], scale: number) {
+  return { position: 'absolute' as const, left: (b[0] - origin[0]) * scale, top: (b[1] - origin[1]) * scale, width: b[2] * scale, height: b[3] * scale };
+}
+
+const breathe = (v: Animated.Value, period: number, delay: number) =>
+  Animated.sequence([
+    Animated.delay(delay),
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(v, { toValue: 1, duration: period / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: native, isInteraction: false }),
+        Animated.timing(v, { toValue: 0, duration: period / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: native, isInteraction: false }),
+      ]),
+    ),
+  ]);
+
 /**
- * Colored light falling from the window onto the screen below it: a soft bloom, shafts
- * from each lancet and the rose, and pools of color where they land. A still for now;
- * the shafts are separate shapes so they can drift or shimmer later.
+ * Colored light falling from the window onto the screen below it: a soft bloom, a shaft
+ * from each lancet and the rose, and pools of color where they land. `glow` fades it in.
+ * Once `shimmer` is on, each shaft and pool breathes on its own slow beat and sways a
+ * little, so together the light shimmers. Each part is its own small layer so the phone
+ * only moves and fades them, never redraws them.
  */
-export const LightFall = memo(function LightFall({ width, height }: { width: number; height: number }) {
+export function FallingLight({ windowWidth, glow, shimmer }: { windowWidth: number; glow: Animated.Value; shimmer: boolean }) {
+  const layout = lightLayout(windowWidth);
+  const scale = layout.width / LIGHT_VIEWBOX[2];
+  const [beats] = useState(() => ({
+    shafts: LIGHT.shafts.map(() => new Animated.Value(0.5)),
+    pools: LIGHT.pools.map(() => new Animated.Value(0.5)),
+  }));
+  useEffect(() => {
+    if (!shimmer) return;
+    const loops = Animated.parallel([
+      ...LIGHT.shafts.map((s, i) => breathe(beats.shafts[i], s.period, s.delay)),
+      ...LIGHT.pools.map((p, i) => breathe(beats.pools[i], p.period, p.delay)),
+    ]);
+    loops.start();
+    return () => loops.stop();
+  }, [shimmer, beats]);
+
+  const b = LIGHT.bloom;
+  const bloomBox = [b.cx - b.rx, b.cy - b.ry, b.rx * 2, b.ry * 2];
   return (
-    <Svg width={width} height={height} viewBox={box(LIGHT_VIEWBOX)}>
+    <Animated.View pointerEvents="none" style={{ position: 'absolute', ...layout, opacity: glow }}>
+      <View style={place(bloomBox, LIGHT_VIEWBOX, scale)}>
+        <Svg width="100%" height="100%" viewBox={box(bloomBox)}>
+          <Defs>
+            <RadialGradient id="cw-bloom" cx="0.5" cy="0.5" r="0.5">
+              <Stop offset="0" stopColor="#FFE9B8" stopOpacity="0.42" />
+              <Stop offset="0.45" stopColor="#9DB4FF" stopOpacity="0.16" />
+              <Stop offset="1" stopColor="#9DB4FF" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Ellipse cx={b.cx} cy={b.cy} rx={b.rx} ry={b.ry} fill="url(#cw-bloom)" />
+        </Svg>
+      </View>
+      {LIGHT.pools.map((p, i) => {
+        const pb = [p.cx - p.rx, p.cy - p.ry, p.rx * 2, p.ry * 2];
+        const v = beats.pools[i];
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              place(pb, LIGHT_VIEWBOX, scale),
+              {
+                opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
+                transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.05] }) }],
+              },
+            ]}
+          >
+            <Svg width="100%" height="100%" viewBox={box(pb)}>
+              <Defs>
+                <RadialGradient id={`cw-pool${i}`} cx="0.5" cy="0.5" r="0.5">
+                  <Stop offset="0" stopColor={p.c} stopOpacity={p.o} />
+                  <Stop offset="1" stopColor={p.c} stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Ellipse cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={`url(#cw-pool${i})`} />
+            </Svg>
+          </Animated.View>
+        );
+      })}
+      {LIGHT.shafts.map((s, i) => {
+        const v = beats.shafts[i];
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              place(s.box, LIGHT_VIEWBOX, scale),
+              {
+                opacity: v.interpolate({ inputRange: [0, 1], outputRange: [s.low, 1] }),
+                transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-s.drift * scale, s.drift * scale] }) }],
+              },
+            ]}
+          >
+            <Svg width="100%" height="100%" viewBox={box(s.box)}>
+              <Defs>
+                <LinearGradient id={`cw-shaft${i}`} x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={s.c} stopOpacity={s.o * 0.3} />
+                  <Stop offset="0.2" stopColor={s.c} stopOpacity={s.o} />
+                  <Stop offset="1" stopColor={s.c} stopOpacity="0" />
+                </LinearGradient>
+              </Defs>
+              {s.beams.map((d) => (
+                <Path key={d} d={d} fill={`url(#cw-shaft${i})`} />
+              ))}
+            </Svg>
+          </Animated.View>
+        );
+      })}
+    </Animated.View>
+  );
+}
+
+/** A spark of sun: a soft white point with four thin rays. */
+const Spark = memo(function Spark({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="-10 -10 20 20">
       <Defs>
-        <RadialGradient id="cw-bloom" cx="0.5" cy="0.5" r="0.5">
-          <Stop offset="0" stopColor="#FFE9B8" stopOpacity="0.42" />
-          <Stop offset="0.45" stopColor="#9DB4FF" stopOpacity="0.16" />
-          <Stop offset="1" stopColor="#9DB4FF" stopOpacity="0" />
+        <RadialGradient id="cw-spark" cx="0.5" cy="0.5" r="0.5">
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
+          <Stop offset="0.25" stopColor="#FFF6DC" stopOpacity="0.7" />
+          <Stop offset="1" stopColor="#FFF6DC" stopOpacity="0" />
         </RadialGradient>
-        {LIGHT.pools.map((p, i) => (
-          <RadialGradient key={i} id={`cw-pool${i}`} cx="0.5" cy="0.5" r="0.5">
-            <Stop offset="0" stopColor={p.c} stopOpacity={p.o} />
-            <Stop offset="1" stopColor={p.c} stopOpacity="0" />
-          </RadialGradient>
-        ))}
-        {LIGHT.shafts.map((s, i) => (
-          <LinearGradient key={i} id={`cw-shaft${i}`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={s.c} stopOpacity={s.o * 0.3} />
-            <Stop offset="0.2" stopColor={s.c} stopOpacity={s.o} />
-            <Stop offset="1" stopColor={s.c} stopOpacity="0" />
-          </LinearGradient>
-        ))}
       </Defs>
-      <Ellipse cx={0} cy={-20} rx={270} ry={340} fill="url(#cw-bloom)" />
-      {LIGHT.pools.map((p, i) => (
-        <Ellipse key={i} cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={`url(#cw-pool${i})`} />
-      ))}
-      {LIGHT.shafts.map((s, i) => (
-        <Path key={i} d={s.d} fill={`url(#cw-shaft${i})`} />
-      ))}
+      <Circle r={10} fill="url(#cw-spark)" />
+      <Path d="M0 -10L0.6 0L0 10L-0.6 0ZM-10 0L0 0.6L10 0L0 -0.6Z" fill="#FFFFFF" opacity={0.85} />
     </Svg>
   );
 });
+
+/**
+ * The sun catching the glass once the light is through: the whole window brightens and
+ * dims a little, and sparks twinkle on its pale and gold pieces, one after another.
+ */
+export function GlassShimmer({ width, glow, shimmer }: { width: number; glow: Animated.Value; shimmer: boolean }) {
+  const scale = width / VIEWBOX[2];
+  const [beats] = useState(() => ({ sheen: new Animated.Value(0), sparks: LIGHT.glints.map(() => new Animated.Value(0)) }));
+  useEffect(() => {
+    if (!shimmer) return;
+    const twinkle = (v: Animated.Value, delay: number, period: number) =>
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.loop(
+          Animated.sequence([
+            Animated.timing(v, { toValue: 1, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: native, isInteraction: false }),
+            Animated.timing(v, { toValue: 0, duration: 650, easing: Easing.in(Easing.quad), useNativeDriver: native, isInteraction: false }),
+            Animated.delay(period),
+          ]),
+        ),
+      ]);
+    const loops = Animated.parallel([breathe(beats.sheen, 5200, 0), ...LIGHT.glints.map(([, , , delay, period], i) => twinkle(beats.sparks[i], delay, period))]);
+    loops.start();
+    return () => loops.stop();
+  }, [shimmer, beats]);
+
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: glow }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: beats.sheen.interpolate({ inputRange: [0, 1], outputRange: [0.15, 0.7] }) }]}>
+        <Svg width={width} height={windowHeight(width)} viewBox={box(VIEWBOX)}>
+          <Defs>
+            <ClipPath id="cw-sheen-clip">
+              <Path d={FRAME.open} />
+            </ClipPath>
+            <RadialGradient id="cw-sheen" cx="0.5" cy="0.38" r="0.7">
+              <Stop offset="0" stopColor="#FFF4D6" stopOpacity="0.35" />
+              <Stop offset="1" stopColor="#FFF4D6" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect x={VIEWBOX[0]} y={VIEWBOX[1]} width={VIEWBOX[2]} height={VIEWBOX[3]} fill="url(#cw-sheen)" clipPath="url(#cw-sheen-clip)" />
+        </Svg>
+      </Animated.View>
+      {LIGHT.glints.map(([x, y, size], i) => {
+        const v = beats.sparks[i];
+        const px = size * 2 * scale;
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute',
+              left: (x - VIEWBOX[0]) * scale - px / 2,
+              top: (y - VIEWBOX[1]) * scale - px / 2,
+              width: px,
+              height: px,
+              opacity: v,
+              transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }, { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-20deg', '25deg'] }) }],
+            }}
+          >
+            <Spark size={px} />
+          </Animated.View>
+        );
+      })}
+    </Animated.View>
+  );
+}

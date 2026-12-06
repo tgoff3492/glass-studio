@@ -15,6 +15,9 @@ export function SyncSection() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; good: boolean } | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  // Making a second account by mistake would split her glass across two, so it's tucked away.
+  const [offerNew, setOfferNew] = useState(false);
 
   useEffect(() => onSyncStatus(setS), []);
 
@@ -96,22 +99,24 @@ export function SyncSection() {
         hint="At least 6 characters."
         value={password}
         onChangeText={setPassword}
-        secureTextEntry
+        secureTextEntry={!showPassword}
         autoCapitalize="none"
         autoComplete="password"
         textContentType="password"
       />
+      <Text
+        style={[styles.link, { color: c.accent }]}
+        accessibilityRole="button"
+        accessibilityState={{ checked: showPassword }}
+        onPress={() => setShowPassword(!showPassword)}
+      >
+        {showPassword ? 'Hide password' : 'Show password'}
+      </Text>
       {busy ? (
         <ActivityIndicator color={c.accent} />
       ) : (
         <>
           <Button label="Sign in" onPress={() => run(() => signIn(email, password))} disabled={!email.trim() || !password} />
-          <Button
-            label="Create an account"
-            variant="secondary"
-            onPress={() => run(() => createAccount(email, password))}
-            disabled={!email.trim() || password.length < 6}
-          />
           <Text
             style={[styles.link, { color: c.accent }]}
             accessibilityRole="button"
@@ -123,6 +128,23 @@ export function SyncSection() {
           >
             Forgot password?
           </Text>
+          {offerNew ? (
+            <View style={[styles.confirm, { borderColor: c.border }]}>
+              <Text style={[styles.body, { color: c.text }]}>
+                {`Only make an account once. If you already have one on your ${other}, sign in with that same email instead.`}
+              </Text>
+              <Button
+                label="Make a new account"
+                variant="secondary"
+                onPress={() => run(() => createAccount(email, password))}
+                disabled={!email.trim() || password.length < 6}
+              />
+            </View>
+          ) : (
+            <Text style={[styles.link, { color: c.muted }]} accessibilityRole="button" onPress={() => setOfferNew(true)}>
+              No account yet?
+            </Text>
+          )}
         </>
       )}
       {message && (

@@ -79,9 +79,9 @@ export async function prepareForAccount(db: QueryDb, uid: string): Promise<boole
 }
 
 /**
- * Turns change tracking back on. The flag that pauses it while changes from the other
- * device go in is stored in the database, so if the app is closed or crashes mid-way it
- * would stay paused and nothing made on this device would sync again. Run at every launch.
+ * Turns change tracking back on. Earlier versions paused it, with a flag stored in the
+ * database, while changes from the other device went in; if the app was closed mid-way the
+ * flag stayed on and nothing made on this device would sync again. Run at every launch.
  */
 export async function resumeChangeTracking(db: QueryDb): Promise<void> {
   await setSyncState(db, 'applying', '0');
@@ -155,7 +155,12 @@ export type ApplyResult = { applied: number; skipped: number; failed: number };
 /**
  * Applies documents from the cloud. Rows with unsent local changes are left alone, as are
  * this device's own changes coming back. Parents go in before children and deletes go
- * children first, all with the change log paused.
+ * children first.
+ *
+ * The change log keeps running while they go in, and each row's own entry is taken back
+ * out straight after it's applied. Pausing the log for the whole pass (as this used to)
+ * also dropped anything she changed on this device while the pass ran, so that edit
+ * never reached her other device.
  */
 export async function applyIncoming(db: QueryDb, incoming: SyncDoc[], device: string): Promise<ApplyResult> {
   const result: ApplyResult = { applied: 0, skipped: 0, failed: 0 };
@@ -187,30 +192,52 @@ export async function applyIncoming(db: QueryDb, incoming: SyncDoc[], device: st
   const upserts = relevant.filter((d) => d.data !== null).sort((a, b) => order(a.table) - order(b.table));
   const deletes = relevant.filter((d) => d.data === null).sort((a, b) => order(b.table) - order(a.table));
 
-  await setSyncState(db, 'applying', '1');
-  try {
-    for (const d of [...upserts, ...deletes]) {
-      const docKey = `${d.table}:${d.id}`;
-      try {
-        await applyOne(db, d);
-        await db.runAsync('DELETE FROM sync_retry WHERE doc_key = ?', [docKey]);
-        result.applied++;
-      } catch {
-        // Usually a line whose glass hasn't arrived yet. Kept for the next pass; given up
-        // after 20 tries so one bad row can't hold things up forever.
-        await db.runAsync(
-          `INSERT INTO sync_retry (doc_key, doc, attempts) VALUES (?, ?, 1)
-           ON CONFLICT (doc_key) DO UPDATE SET doc = excluded.doc, attempts = attempts + 1`,
-          [docKey, JSON.stringify(d)],
-        );
-        await db.runAsync('DELETE FROM sync_retry WHERE attempts > 20', []);
-        result.failed++;
-      }
+  for (const d of [...upserts, ...deletes]) {
+    const docKey = `${d.table}:${d.id}`;
+    const started = await sqliteNow(db);
+    try {
+      await applyOne(db, d);
+      await forgetOwnEcho(db, d, started);
+      await db.runAsync('DELETE FROM sync_retry WHERE doc_key = ?', [docKey]);
+      result.applied++;
+    } catch {
+      // Usually a line whose glass hasn't arrived yet. Kept for the next pass; given up
+      // after 20 tries so one bad row can't hold things up forever.
+      await db.runAsync(
+        `INSERT INTO sync_retry (doc_key, doc, attempts) VALUES (?, ?, 1)
+         ON CONFLICT (doc_key) DO UPDATE SET doc = excluded.doc, attempts = attempts + 1`,
+        [docKey, JSON.stringify(d)],
+      );
+      await db.runAsync('DELETE FROM sync_retry WHERE attempts > 20', []);
+      result.failed++;
     }
-  } finally {
-    await setSyncState(db, 'applying', '0');
   }
   return result;
+}
+
+/** The time as the change log writes it, so the two can be compared. */
+async function sqliteNow(db: QueryDb): Promise<string> {
+  const r = await db.getFirstAsync<{ t: string }>("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AS t", []);
+  return r!.t;
+}
+
+/**
+ * Takes back out the change-log entries that applying `d` itself made, so a change from
+ * the other device isn't sent straight back. That's the row's own entry and, when a
+ * delete took child rows with it (a project's glass lines), the entries for those
+ * children, which the other device has already deleted.
+ */
+async function forgetOwnEcho(db: QueryDb, d: SyncDoc, since: string): Promise<void> {
+  await db.runAsync('DELETE FROM sync_outbox WHERE tbl = ? AND row_id = ? AND changed_at >= ?', [d.table, d.id, since]);
+  if (d.data !== null) return;
+  for (const child of SYNC_TABLES) {
+    if (child === d.table) continue;
+    await db.runAsync(
+      `DELETE FROM sync_outbox WHERE tbl = ? AND changed_at >= ?
+         AND NOT EXISTS (SELECT 1 FROM ${child} WHERE ${KEY[child]} = sync_outbox.row_id)`,
+      [child, since],
+    );
+  }
 }
 
 async function applyOne(db: QueryDb, d: SyncDoc): Promise<void> {

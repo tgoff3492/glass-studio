@@ -19,7 +19,7 @@ import { useUndo } from '@/components/Undo';
 import { StatusPill } from '@/components/projects/ProjectBits';
 import type { GlassItem, ProjectKind, ProjectStatus } from '@/db/types';
 import { formatQuantity, UNIT_LABELS, colorFamily, kindLabel, typeLabel } from '@/domain/glass';
-import { normalizeSize, sizeLabel, type SheetSize } from '@/domain/sizes';
+import { normalizeSize, sheetCount, type SheetSize } from '@/domain/sizes';
 import { discardPhotos } from '@/lib/photoCleanup';
 import { space, type, useColors } from '@/theme/theme';
 import { photoUri } from '@/lib/photoUri';
@@ -82,7 +82,7 @@ export default function GlassDetailScreen() {
         setItem(fresh);
         const [w, h] = normalizeSize(width, height);
         const n = next.find((s) => s.width === w && s.height === h)?.count ?? 0;
-        return `${item.color_name}: ${n} × ${sizeLabel(width, height)}`;
+        return `${item.color_name}: now ${sheetCount(n, width, height)}`;
       },
     });
 
@@ -94,7 +94,7 @@ export default function GlassDetailScreen() {
       change: async () => {
         const saved = await setGlassQuantity(db, item.id, item.quantity + delta);
         setItem({ ...item, quantity: saved });
-        return `${item.color_name}: ${formatQuantity(saved, item.unit)}`;
+        return `${item.color_name}: now ${formatQuantity(saved, item.unit)}`;
       },
     });
 

@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { Swatch } from '@/components/glass/Swatch';
 import { space, tapTarget, type, useColors } from '@/theme/theme';
 
 type ButtonProps = {
@@ -66,7 +67,7 @@ export function Chip({ label, selected, onPress, swatch }: ChipProps) {
         },
       ]}
     >
-      {swatch && <View style={[styles.swatch, { backgroundColor: swatch, borderColor: c.border }]} />}
+      {swatch && <Swatch fill={swatch} style={[styles.swatch, { borderColor: c.border }]} />}
       <Text style={[styles.chipText, { color: selected ? c.onFill : c.text }]}>{label}</Text>
     </Pressable>
   );

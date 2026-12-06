@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CoeBadge } from '@/components/glass/CoeBadge';
+import { Swatch } from '@/components/glass/Swatch';
 import { Field } from '@/components/ui';
 import { searchCatalog, type CatalogGlass } from '@/domain/catalog';
 import { colorFamily, typeLabel } from '@/domain/glass';
@@ -41,7 +42,7 @@ export function CatalogSearch({ onPick }: { onPick: (glass: CatalogGlass) => voi
           accessibilityLabel={`${g.maker} ${g.code}, ${g.name}, COE ${g.coe}`}
           style={({ pressed }) => [styles.row, { backgroundColor: c.surface, borderColor: c.border, opacity: pressed ? 0.7 : 1 }]}
         >
-          <View style={[styles.swatch, { backgroundColor: g.hex ?? colorFamily(g.colorFamily)?.swatch ?? '#ccc', borderColor: c.border }]} />
+          <Swatch fill={g.hex ?? colorFamily(g.colorFamily)?.swatch ?? c.border} style={[styles.swatch, { borderColor: c.border }]} />
           <View style={styles.text}>
             <Text style={[styles.name, { color: c.text }]} numberOfLines={2}>
               {g.name}

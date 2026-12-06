@@ -171,13 +171,16 @@ function PricingSection() {
   useFocusEffect(load);
   useEffect(() => onDataChanged(load), [load]);
 
-  const save = async () => {
+  // Saves by itself a moment after she stops typing, and when she leaves the box, so
+  // there's no Save button to forget. Mistakes are only pointed out once she leaves the box.
+  const save = async (quiet = false) => {
+    if (!editing.current) return;
     const r = parseMoney(rate);
     const m = markup.trim() === '' ? null : Number(markup.trim().replace(/%$/, ''));
     const next: typeof errors = {};
     if (r === undefined) next.rate = 'Enter an amount like 15 or 22.50, or leave it blank.';
     if (m !== null && !(Number.isFinite(m) && m >= 0)) next.markup = 'Enter a percent like 20, or leave it blank.';
-    setErrors(next);
+    if (!quiet || Object.keys(next).length === 0) setErrors(next);
     if (Object.keys(next).length > 0) return;
     await setSetting(db, SETTING.hourlyRateCents, r === null || r === undefined ? '' : String(r));
     await setSetting(db, SETTING.markupPercent, m === null ? '' : String(m));
@@ -185,6 +188,14 @@ function PricingSection() {
     setSaved('Saved. Projects use these now.');
     dataChanged();
   };
+
+  useEffect(() => {
+    if (!editing.current) return;
+    const t = setTimeout(() => void save(true), 1200);
+    return () => clearTimeout(t);
+    // save reads the latest rate and markup; it only needs to rerun when they change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rate, markup]);
 
   return (
     <Section title="Pricing">
@@ -201,6 +212,7 @@ function PricingSection() {
         }}
         error={errors.rate}
         keyboardType="decimal-pad"
+        onBlur={() => void save()}
       />
       <Field
         label="Add on top (%)"
@@ -214,8 +226,8 @@ function PricingSection() {
         }}
         error={errors.markup}
         keyboardType="decimal-pad"
+        onBlur={() => void save()}
       />
-      <Button label="Save pricing" variant="secondary" onPress={save} />
       {saved && (
         <Text style={[styles.small, { color: c.text }]} accessibilityLiveRegion="polite">
           {saved}

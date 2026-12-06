@@ -29,6 +29,9 @@ export const GLASS_TYPES: { value: GlassType; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Stands in for a colour on mixed glass; the Swatch component draws it as bands. */
+export const MIXED_SWATCH = 'mixed';
+
 /** Color families for filtering, each with a swatch used when an item has no photo. */
 export const COLOR_FAMILIES: { value: string; label: string; swatch: string }[] = [
   { value: 'red', label: 'Red', swatch: '#C0392B' },
@@ -43,7 +46,7 @@ export const COLOR_FAMILIES: { value: string; label: string; swatch: string }[] 
   { value: 'white', label: 'White', swatch: '#F2F2F2' },
   { value: 'gray', label: 'Gray', swatch: '#8E959C' },
   { value: 'clear', label: 'Clear', swatch: '#DCE9EE' },
-  { value: 'multi', label: 'Mixed', swatch: '#B59A6A' },
+  { value: 'multi', label: 'Mixed', swatch: MIXED_SWATCH },
 ];
 
 /** Suggestions for the maker field. She can type any name. */

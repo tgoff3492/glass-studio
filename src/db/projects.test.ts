@@ -326,3 +326,26 @@ test('copies are numbered after the highest one', async () => {
   assert.ok(r.ok);
   assert.equal((await getProject(db, r.id))?.name, 'Coaster #5');
 });
+
+test('if taking glass fails partway, the inventory is left as it was', async () => {
+  const { db } = await openTestDb();
+  const r = validateGlassInput({ ...emptyGlassInput('sheet'), color_name: 'Teal', coe: 96, sizes: [{ width: 12, height: 12, count: 3 }] });
+  if (!r.ok) throw new Error('bad glass');
+  const glass = await createGlass(db, r.value, r.sizes);
+  const project = await createProject(db, { name: 'Dish', kind: 'fused', notes: null });
+
+  // The app is stopped just as the project's line is being written.
+  const realRun = db.runAsync.bind(db);
+  db.runAsync = async (sql, params) => {
+    if (sql.includes('project_glass') && sql.startsWith('INSERT')) throw new Error('disk full');
+    return realRun(sql, params);
+  };
+  await assert.rejects(takeGlass(db, project, glass, { size: { width: 12, height: 12 }, count: 2 }));
+  db.runAsync = realRun;
+
+  assert.equal((await listGlassSizes(db, glass)).find((s) => s.width === 12)?.count, 3);
+  assert.equal((await listProjectGlass(db, project)).length, 0);
+  // And the next one still works.
+  assert.deepEqual(await takeGlass(db, project, glass, { size: { width: 12, height: 12 }, count: 1 }), { ok: true });
+  assert.equal((await listGlassSizes(db, glass)).find((s) => s.width === 12)?.count, 2);
+});

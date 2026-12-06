@@ -8,11 +8,12 @@ import { dataChanged } from '@/lib/dataChanged';
 import { logError } from '@/lib/errorLog';
 import { space, type, useColors } from '@/theme/theme';
 
-// A small bar at the bottom after a quick change — "Cobalt: 2 sheets · Undo" — so a
+// A small bar at the bottom after a quick change — "Cobalt: now 2 sheets of 12×12 · Undo" — so a
 // mis-tap with fluxy fingers is one tap to fix. Taps on the same thing in a row share one
 // undo that goes back to before the first tap.
 
-const SHOW_MS = 6000;
+// Long enough to notice and reach for it; a timed bar that vanishes fast is hard at any age.
+const SHOW_MS = 10000;
 
 type Offer = { key: string; message: string; snapshot: UndoSnapshot; after: () => void };
 

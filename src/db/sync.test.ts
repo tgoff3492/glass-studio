@@ -238,3 +238,57 @@ test('restoring the iPad\'s backup on the iPhone keeps both devices in step', as
   await pull(b, cloud);
   assert.equal((await getGlass(b.db, glass))?.quantity, 2, 'and the iPad takes the iPhone\'s');
 });
+
+test("an edit made while the other device's changes are going in still syncs", async () => {
+  const cloud = new FakeCloud();
+  const a = await device('iPad');
+  const b = await device('iPhone');
+  const red = await sheet(a.db, 'Red');
+  await push(a, cloud);
+  await pull(b, cloud);
+  await sheet(a.db, 'Blue');
+  await push(a, cloud);
+
+  // While the iPhone takes in Blue, she changes Red on the iPhone.
+  const realRun = b.db.runAsync.bind(b.db);
+  let edited = false;
+  b.db.runAsync = async (sql, params) => {
+    const r = await realRun(sql, params);
+    if (!edited && sql.startsWith('INSERT INTO glass_items')) {
+      edited = true;
+      await setGlassQuantity(b.db, red, 7);
+    }
+    return r;
+  };
+  await pull(b, cloud);
+  b.db.runAsync = realRun;
+  assert.ok(edited);
+
+  // Her Red edit waits to go out, and Blue isn't echoed back.
+  const out = await nextOutgoing(b.db, b.id);
+  assert.deepEqual(
+    out.docs.map((d) => d.table + ':' + (d.data as { color_name?: string } | null)?.color_name),
+    ['glass_items:Red'],
+  );
+  await push(b, cloud);
+  await pull(a, cloud);
+  assert.equal((await getGlass(a.db, red))?.quantity, 7);
+});
+
+test('a project deleted on the other device does not send its glass lines back', async () => {
+  const cloud = new FakeCloud();
+  const a = await device('iPad');
+  const b = await device('iPhone');
+  const g = await sheet(a.db, 'Amber', 4);
+  const p = await createProject(a.db, { name: 'Bowl', kind: 'fused', notes: null });
+  await takeGlass(a.db, p, g, { size: { width: 12, height: 12 }, count: 1 });
+  await push(a, cloud);
+  await pull(b, cloud);
+  assert.equal((await listProjectGlass(b.db, p)).length, 1);
+
+  // Only the project's delete arrives; the iPhone's database removes its lines with it.
+  cloud.push([{ table: 'projects', id: p, data: null, device: a.id }]);
+  await pull(b, cloud);
+  assert.equal((await listProjectGlass(b.db, p)).length, 0);
+  assert.equal(await pendingCount(b.db), 0);
+});

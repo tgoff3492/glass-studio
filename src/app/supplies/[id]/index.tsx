@@ -67,7 +67,7 @@ export default function SupplyDetailScreen() {
         const saved = await setSupplyQuantity(db, item.id, item.quantity + delta);
         setItem({ ...item, quantity: saved });
         shoppingChanged();
-        return `${item.name}: ${formatQuantity(saved, item.unit)}`;
+        return `${item.name}: now ${formatQuantity(saved, item.unit)}`;
       },
     });
 

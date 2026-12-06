@@ -9,6 +9,7 @@ import {
   normalizeSizeSearch,
   parseDimension,
   removeSize,
+  sheetCount,
   sizeLabel,
   summarizeSizes,
   totalAreaSqIn,
@@ -103,4 +104,9 @@ test('sizes are ignored for frit', () => {
     assert.equal(r.value.quantity, 8);
     assert.deepEqual(r.sizes, []);
   }
+});
+
+test('the undo bar says sheet counts in words', () => {
+  assert.equal(sheetCount(1, 12, 6), '1 sheet of 6×12');
+  assert.equal(sheetCount(0, 12, 12), '0 sheets of 12×12');
 });

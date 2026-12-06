@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { Swatch } from '@/components/glass/Swatch';
 import { colorFamily } from '@/domain/glass';
 import { useColors } from '@/theme/theme';
 import { photoUri } from '@/lib/photoUri';
@@ -12,7 +13,7 @@ export function GlassThumb({ uri, family, size = 64 }: { uri: string | null; fam
   if (uri) {
     return <Image source={{ uri: photoUri(uri) }} style={[styles.thumb, box]} contentFit="cover" accessibilityIgnoresInvertColors />;
   }
-  return <View style={[styles.thumb, box, { backgroundColor: colorFamily(family)?.swatch ?? c.border }]} />;
+  return <Swatch fill={colorFamily(family)?.swatch ?? c.border} style={[styles.thumb, box]} />;
 }
 
 const styles = StyleSheet.create({

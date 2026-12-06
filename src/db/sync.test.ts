@@ -8,11 +8,13 @@ import { setSetting } from './settingsRepo.ts';
 import {
   applyIncoming,
   deviceId,
+  forgetSyncAfterRestore,
   markSent,
   nextOutgoing,
   pendingCount,
   prepareForAccount,
   referencedPhotos,
+  resumeChangeTracking,
   SYNC_TABLES,
   type SyncDoc,
 } from './syncRepo.ts';
@@ -187,4 +189,106 @@ test('photos are listed by file name; web-preview images are not synced', async 
   assert.deepEqual(await referencedPhotos(a.db), ['abc.jpg']);
   const { docs } = await nextOutgoing(a.db, a.id);
   assert.equal(docs.find((d) => d.id === webId)?.data?.photo_uri, null);
+});
+
+test('change tracking comes back on at launch if the app closed while changes were going in', async () => {
+  const a = await device('iPhone');
+  await push(a, new FakeCloud());
+  // The app was closed in the middle of applying changes from the other device.
+  await a.db.runAsync("UPDATE sync_state SET value = '1' WHERE key = 'applying'", []);
+  await sheet(a.db, 'Amber');
+  assert.equal(await pendingCount(a.db), 0, 'while paused, her changes are not recorded');
+
+  await resumeChangeTracking(a.db); // what every launch now does
+  await sheet(a.db, 'Coral');
+  assert.ok((await pendingCount(a.db)) >= 1);
+});
+
+test('restoring the iPad\'s backup on the iPhone keeps both devices in step', async () => {
+  const cloud = new FakeCloud();
+  const a = await device('iPhone');
+  const b = await device('iPad');
+  const glass = await sheet(b.db, 'Violet', 3);
+  await push(b, cloud);
+  await pull(a, cloud);
+
+  // A restore copies the iPad's whole database, sync bookkeeping and all, over the iPhone's.
+  const ipadState = await b.db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM sync_state', []);
+  for (const r of ipadState) {
+    await a.db.runAsync('INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [r.key, r.value]);
+  }
+  await a.db.runAsync('DELETE FROM sync_outbox', []);
+  assert.equal(await deviceId(a.db), b.id, 'without the fix the iPhone would now ignore the iPad');
+
+  await forgetSyncAfterRestore(a.db);
+  assert.equal(await prepareForAccount(a.db, 'kathryn'), true);
+  a.id = await deviceId(a.db);
+  assert.notEqual(a.id, b.id);
+  assert.ok((await pendingCount(a.db)) >= 2, 'what was restored goes up');
+
+  // The restore goes up, then both directions work again.
+  await push(a, cloud);
+  await pull(b, cloud);
+  await setGlassQuantity(b.db, glass, 1);
+  await push(b, cloud);
+  await pull(a, cloud);
+  assert.equal((await getGlass(a.db, glass))?.quantity, 1, 'the iPhone takes the iPad\'s change');
+  await setGlassQuantity(a.db, glass, 2);
+  await push(a, cloud);
+  await pull(b, cloud);
+  assert.equal((await getGlass(b.db, glass))?.quantity, 2, 'and the iPad takes the iPhone\'s');
+});
+
+test("an edit made while the other device's changes are going in still syncs", async () => {
+  const cloud = new FakeCloud();
+  const a = await device('iPad');
+  const b = await device('iPhone');
+  const red = await sheet(a.db, 'Red');
+  await push(a, cloud);
+  await pull(b, cloud);
+  await sheet(a.db, 'Blue');
+  await push(a, cloud);
+
+  // While the iPhone takes in Blue, she changes Red on the iPhone.
+  const realRun = b.db.runAsync.bind(b.db);
+  let edited = false;
+  b.db.runAsync = async (sql, params) => {
+    const r = await realRun(sql, params);
+    if (!edited && sql.startsWith('INSERT INTO glass_items')) {
+      edited = true;
+      await setGlassQuantity(b.db, red, 7);
+    }
+    return r;
+  };
+  await pull(b, cloud);
+  b.db.runAsync = realRun;
+  assert.ok(edited);
+
+  // Her Red edit waits to go out, and Blue isn't echoed back.
+  const out = await nextOutgoing(b.db, b.id);
+  assert.deepEqual(
+    out.docs.map((d) => d.table + ':' + (d.data as { color_name?: string } | null)?.color_name),
+    ['glass_items:Red'],
+  );
+  await push(b, cloud);
+  await pull(a, cloud);
+  assert.equal((await getGlass(a.db, red))?.quantity, 7);
+});
+
+test('a project deleted on the other device does not send its glass lines back', async () => {
+  const cloud = new FakeCloud();
+  const a = await device('iPad');
+  const b = await device('iPhone');
+  const g = await sheet(a.db, 'Amber', 4);
+  const p = await createProject(a.db, { name: 'Bowl', kind: 'fused', notes: null });
+  await takeGlass(a.db, p, g, { size: { width: 12, height: 12 }, count: 1 });
+  await push(a, cloud);
+  await pull(b, cloud);
+  assert.equal((await listProjectGlass(b.db, p)).length, 1);
+
+  // Only the project's delete arrives; the iPhone's database removes its lines with it.
+  cloud.push([{ table: 'projects', id: p, data: null, device: a.id }]);
+  await pull(b, cloud);
+  assert.equal((await listProjectGlass(b.db, p)).length, 0);
+  assert.equal(await pendingCount(b.db), 0);
 });

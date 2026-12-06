@@ -2,11 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { CoeBadge } from '@/components/glass/CoeBadge';
 import { GlassThumb } from '@/components/glass/GlassThumb';
-import { Button, Chip, Column } from '@/components/ui';
+import { Button, Chip, ChipRow, Column } from '@/components/ui';
 import { listGlass } from '@/db/glassRepo';
 import type { Coe, GlassItem, GlassKind } from '@/db/types';
 import { COLOR_FAMILIES, GLASS_KINDS, formatQuantity, kindLabel } from '@/domain/glass';
@@ -31,6 +31,7 @@ export function GlassInventory() {
   const [kind, setKind] = useState<GlassKind | null>(null);
   const [coe, setCoe] = useState<Coe | 'none' | null>(null);
   const [family, setFamily] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
 
   const filtering = Boolean(search.trim() || kind || coe || family);
 
@@ -58,42 +59,69 @@ export function GlassInventory() {
     setFamily(null);
   };
 
+  const activeFilters = [kind, coe, family].filter((f) => f !== null).length;
+
+  // One Filter button instead of three rows of chips: the list stays the first thing she
+  // sees, and the choices wrap onto lines she can read rather than scrolling off the edge.
   const filters = (
     <View style={styles.filters}>
-      <FilterRow>
-        <Chip label="All glass" selected={kind === null} onPress={() => setKind(null)} />
-        {GLASS_KINDS.map((k) => (
-          <Chip key={k.value} label={k.plural} selected={kind === k.value} onPress={() => setKind(kind === k.value ? null : k.value)} />
-        ))}
-      </FilterRow>
-      <FilterRow>
-        {COE_FILTERS.map((f) => (
-          <Chip key={String(f.value)} label={f.label} selected={coe === f.value} onPress={() => setCoe(f.value)} />
-        ))}
-      </FilterRow>
-      <FilterRow>
-        <Chip label="Any color" selected={family === null} onPress={() => setFamily(null)} />
-        {COLOR_FAMILIES.map((f) => (
-          <Chip
-            key={f.value}
-            label={f.label}
-            swatch={f.swatch}
-            selected={family === f.value}
-            onPress={() => setFamily(family === f.value ? null : f.value)}
-          />
-        ))}
-      </FilterRow>
-      {items !== null && total > 0 && (
-        <View style={styles.countRow}>
-          <Text style={[styles.count, { color: c.muted }]}>
-            {filtering ? `${items.length} of ${total} shown` : `${total} ${total === 1 ? 'item' : 'items'}`}
+      <View style={styles.countRow}>
+        <Pressable
+          onPress={() => setShowFilters(!showFilters)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showFilters }}
+          style={({ pressed }) => [
+            styles.filterButton,
+            { borderColor: activeFilters ? c.accent : c.border, backgroundColor: c.surface, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Ionicons name="options-outline" size={22} color={c.text} />
+          <Text style={[styles.filterButtonText, { color: c.text }]}>
+            {activeFilters ? `Filters (${activeFilters} on)` : 'Filter'}
           </Text>
-          {filtering && (
-            <Pressable onPress={clearFilters} accessibilityRole="button" hitSlop={12}>
-              <Text style={[styles.clear, { color: c.accent }]}>Clear filters</Text>
-            </Pressable>
-          )}
+          <Ionicons name={showFilters ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
+        </Pressable>
+        {filtering && (
+          <Pressable onPress={clearFilters} accessibilityRole="button" hitSlop={12} style={styles.clearButton}>
+            <Text style={[styles.clear, { color: c.accent }]}>Clear filters</Text>
+          </Pressable>
+        )}
+      </View>
+      {showFilters && (
+        <View style={[styles.panel, { borderColor: c.border, backgroundColor: c.surface }]}>
+          <Text style={[styles.panelLabel, { color: c.text }]}>Kind</Text>
+          <ChipRow>
+            <Chip label="All glass" selected={kind === null} onPress={() => setKind(null)} />
+            {GLASS_KINDS.map((k) => (
+              <Chip key={k.value} label={k.plural} selected={kind === k.value} onPress={() => setKind(kind === k.value ? null : k.value)} />
+            ))}
+          </ChipRow>
+          <Text style={[styles.panelLabel, { color: c.text }]}>COE</Text>
+          <ChipRow>
+            {COE_FILTERS.map((f) => (
+              <Chip key={String(f.value)} label={f.label} selected={coe === f.value} onPress={() => setCoe(f.value)} />
+            ))}
+          </ChipRow>
+          <Text style={[styles.panelLabel, { color: c.text }]}>Color</Text>
+          <ChipRow>
+            <Chip label="Any color" selected={family === null} onPress={() => setFamily(null)} />
+            {COLOR_FAMILIES.map((f) => (
+              <Chip
+                key={f.value}
+                label={f.label}
+                swatch={f.swatch}
+                selected={family === f.value}
+                onPress={() => setFamily(family === f.value ? null : f.value)}
+              />
+            ))}
+          </ChipRow>
+          <Button label="Show the glass" variant="secondary" onPress={() => setShowFilters(false)} />
         </View>
+      )}
+      {items !== null && total > 0 && (
+        <Text style={[styles.count, { color: c.muted }]}>
+          {filtering ? `${items.length} of ${total} shown` : `${total} ${total === 1 ? 'item' : 'items'}`}
+        </Text>
       )}
     </View>
   );
@@ -143,14 +171,6 @@ export function GlassInventory() {
         }
       />
     </View>
-  );
-}
-
-function FilterRow({ children }: { children: React.ReactNode }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow} keyboardShouldPersistTaps="handled">
-      {children}
-    </ScrollView>
   );
 }
 
@@ -228,7 +248,19 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: type.body, minHeight: tapTarget },
   list: { paddingHorizontal: space.md, paddingBottom: space.xl, flexGrow: 1 },
   filters: { gap: space.sm, paddingTop: space.md, paddingBottom: space.sm },
-  filterRow: { gap: space.sm, paddingRight: space.md },
+  filterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: tapTarget,
+    paddingHorizontal: space.md,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  filterButtonText: { fontSize: type.body, fontWeight: '700' },
+  clearButton: { minHeight: tapTarget, justifyContent: 'center' },
+  panel: { borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.sm },
+  panelLabel: { fontSize: type.label, fontWeight: '700', marginTop: space.xs },
   countRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: space.xs },
   count: { fontSize: type.small },
   clear: { fontSize: type.label, fontWeight: '700' },

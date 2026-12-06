@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,9 +32,12 @@ export default function UseGlassScreen() {
     listProjectGlass(db, id).then((lines) => setUsedCoes(lines.map((l) => l.coe)));
   }, [db, id]);
 
-  useEffect(() => {
-    listGlass(db, { search }).then(setItems);
-  }, [db, search]);
+  // Reload on focus too, so an amount fixed on the glass page shows when she comes back.
+  useFocusEffect(
+    useCallback(() => {
+      listGlass(db, { search }).then(setItems);
+    }, [db, search]),
+  );
 
   return (
     <FlatList
@@ -133,6 +136,9 @@ function AmountPanel({
   const [left, setLeft] = useState<LeftoverChoice>('scrap');
   const [leftW, setLeftW] = useState('');
   const [leftH, setLeftH] = useState('');
+  // One tap, one use: a second tap while the first is saving would take the glass twice.
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     listGlassSizes(db, glass.id).then((all) => {
@@ -146,13 +152,29 @@ function AmountPanel({
   if (glass.quantity <= 0) {
     return (
       <View style={[styles.panel, { borderColor: c.border, backgroundColor: c.surface }]}>
-        <Text style={[styles.body, { color: c.muted }]}>{"There's none of this left. Update the amount on its glass page if that's wrong."}</Text>
+        <Text style={[styles.body, { color: c.text }]}>{"There's none of this left. If you do have some, fix the amount and come back."}</Text>
+        <Button
+          label="Fix the amount"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/glass/[id]/edit', params: { id: glass.id } })}
+        />
       </View>
     );
   }
 
   const bySize = sizes.length > 0;
   const submit = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    try {
+      await save();
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
+  };
+  const save = async () => {
     setError(null);
     if (bySize && part) {
       if (!size) return setError('Choose the size you cut from.');
@@ -268,6 +290,7 @@ function AmountPanel({
         }
         variant={mixWarning !== null ? 'danger' : 'primary'}
         onPress={submit}
+        disabled={saving}
       />
     </View>
   );

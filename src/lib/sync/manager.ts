@@ -70,6 +70,13 @@ let user: User | null = null;
 let stopListening: Unsubscribe | null = null;
 let pushing = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
+// Offline, every try fails the same way. Wait longer after each one (up to five minutes)
+// and note only a new kind of failure, so the problem log she can send Taylor isn't filled
+// with "no connection" and the real problem pushed out.
+let failures = 0;
+let retryAt = 0;
+let lastLogged = '';
+let lastPhotoLogged = '';
 let started = false;
 
 /** Called once at launch. Sync runs whenever she is signed in. */
@@ -99,7 +106,7 @@ export function startSync(database: SQLiteDatabase): void {
   // Most screens save without announcing it, so look for waiting changes every few
   // seconds (a cheap count) and send them. Photos are caught up on the slower round.
   setInterval(() => {
-    if (!db || !user || pushing || pushTimer) return;
+    if (!db || !user || pushing || pushTimer || Date.now() < retryAt) return;
     pendingCount(db)
       .then((n) => {
         if (n > 0) schedulePush(0);
@@ -110,15 +117,17 @@ export function startSync(database: SQLiteDatabase): void {
   AppState.addEventListener('change', (s) => {
     if (s === 'active' && user) {
       startLive();
-      schedulePush(0);
+      schedulePush(0, true);
     } else if (s === 'background') {
       schedulePush(0);
     }
   });
 }
 
-function schedulePush(delay = 2000) {
+/** Sends waiting changes after `delay`, or later if the last tries failed, unless `now`. */
+function schedulePush(delay = 2000, now = false) {
   if (!user) return;
+  if (!now) delay = Math.max(delay, retryAt - Date.now());
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     pushTimer = null;
@@ -150,13 +159,35 @@ export async function syncNow(): Promise<void> {
       await markSent(db, out.sent);
     }
     await syncPhotos(uid);
+    failures = 0;
+    retryAt = 0;
+    lastLogged = '';
     setStatus({ phase: 'synced', pending: await pendingCount(db), lastSyncedAt: new Date().toISOString() });
   } catch (err) {
-    logError(err, 'sync push');
+    failures++;
+    retryAt = Date.now() + Math.min(300_000, 5_000 * 2 ** (failures - 1));
+    const kind = String((err as { code?: string }).code ?? (err as Error)?.message ?? err);
+    if (kind !== lastLogged) {
+      lastLogged = kind;
+      logError(err, 'sync push');
+    }
     setStatus({ phase: 'offline', pending: await pendingCount(db) });
   } finally {
     pushing = false;
   }
+}
+
+/**
+ * After a backup is restored over this device's records: if she's signed in, send
+ * everything that was restored and catch up on anything else from the cloud.
+ */
+export async function afterRestore(): Promise<void> {
+  if (!db || !user) return;
+  stopLive();
+  await prepareForAccount(db, user.uid);
+  await refreshPending();
+  startLive();
+  schedulePush(0, true);
 }
 
 /** Listens for changes from her other device, starting after the last one this device saw. */
@@ -235,10 +266,15 @@ async function syncPhotos(uid: string): Promise<void> {
       }
     }
     if (downloaded > 0) dataChanged();
+    lastPhotoLogged = '';
     setStatus({ photoNote: null });
   } catch (err) {
     const code = String((err as { code?: string }).code ?? '');
-    logError(err, 'sync photos');
+    const kind = code || String((err as Error)?.message ?? err);
+    if (kind !== lastPhotoLogged) {
+      lastPhotoLogged = kind;
+      logError(err, 'sync photos');
+    }
     setStatus({
       photoNote:
         code.includes('unauthorized') || code.includes('bucket') || code.includes('project-not-found') || code.includes('unknown')

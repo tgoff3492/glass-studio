@@ -1,6 +1,7 @@
 import { formatQuantity } from '../domain/glass.ts';
 import { benchMinutes, statusChange, statusForKind, type ProjectFields } from '../domain/projects.ts';
 import { normalizeSize, sizeLabel } from '../domain/sizes.ts';
+import { atomically } from './atomic.ts';
 import { changeGlassSize, getGlass, listGlassSizes, setGlassQuantity, type QueryDb } from './glassRepo.ts';
 import { newId, nowIso } from './ids.ts';
 import { getSupply, setSupplyQuantity } from './suppliesRepo.ts';
@@ -147,7 +148,11 @@ export type UseAmount = { size: { width: number; height: number }; count: number
 export type UseResult = { ok: true } | { ok: false; message: string };
 
 /** Takes glass out of inventory for a project. Refuses to take more than she has. */
-export async function takeGlass(db: QueryDb, projectId: string, glassId: string, amount: UseAmount): Promise<UseResult> {
+export function takeGlass(db: QueryDb, projectId: string, glassId: string, amount: UseAmount): Promise<UseResult> {
+  return atomically(db, () => takeGlassSteps(db, projectId, glassId, amount));
+}
+
+async function takeGlassSteps(db: QueryDb, projectId: string, glassId: string, amount: UseAmount): Promise<UseResult> {
   const glass = await getGlass(db, glassId);
   if (!glass) return { ok: false, message: "That glass isn't in the inventory anymore." };
 
@@ -180,7 +185,17 @@ export type CutResult = { ok: true; leftover: string | null } | { ok: false; mes
  * what's left goes back as a smaller sheet, or into a scrap bin for the same glass, which
  * keeps its color and COE so it can be fused safely later.
  */
-export async function cutFromSheet(
+export function cutFromSheet(
+  db: QueryDb,
+  projectId: string,
+  glassId: string,
+  size: { width: number; height: number },
+  leftover: Leftover,
+): Promise<CutResult> {
+  return atomically(db, () => cutFromSheetSteps(db, projectId, glassId, size, leftover));
+}
+
+async function cutFromSheetSteps(
   db: QueryDb,
   projectId: string,
   glassId: string,
@@ -242,7 +257,11 @@ async function addToScrap(db: QueryDb, glass: GlassItem): Promise<void> {
  * A sheet that was cut can't go back whole; its leftovers are already in inventory,
  * so only the line is removed.
  */
-export async function returnGlass(db: QueryDb, lineId: string): Promise<void> {
+export function returnGlass(db: QueryDb, lineId: string): Promise<void> {
+  return atomically(db, () => returnGlassSteps(db, lineId));
+}
+
+async function returnGlassSteps(db: QueryDb, lineId: string): Promise<void> {
   const line = await db.getFirstAsync<ProjectGlass>('SELECT * FROM project_glass WHERE id = ?', [lineId]);
   if (!line) return;
   if (line.partial) {
@@ -275,7 +294,11 @@ export function listProjectSupplies(db: QueryDb, projectId: string): Promise<Pro
   );
 }
 
-export async function takeSupply(db: QueryDb, projectId: string, supplyId: string, quantity: number): Promise<UseResult> {
+export function takeSupply(db: QueryDb, projectId: string, supplyId: string, quantity: number): Promise<UseResult> {
+  return atomically(db, () => takeSupplySteps(db, projectId, supplyId, quantity));
+}
+
+async function takeSupplySteps(db: QueryDb, projectId: string, supplyId: string, quantity: number): Promise<UseResult> {
   const supply = await getSupply(db, supplyId);
   if (!supply) return { ok: false, message: "That supply isn't in the inventory anymore." };
   const q = Math.round(quantity * 100) / 100;
@@ -286,7 +309,11 @@ export async function takeSupply(db: QueryDb, projectId: string, supplyId: strin
   return { ok: true };
 }
 
-export async function returnSupply(db: QueryDb, lineId: string): Promise<void> {
+export function returnSupply(db: QueryDb, lineId: string): Promise<void> {
+  return atomically(db, () => returnSupplySteps(db, lineId));
+}
+
+async function returnSupplySteps(db: QueryDb, lineId: string): Promise<void> {
   const line = await db.getFirstAsync<ProjectSupply>('SELECT * FROM project_supplies WHERE id = ?', [lineId]);
   if (!line) return;
   const supply = await getSupply(db, line.supply_id);
@@ -363,13 +390,17 @@ export async function deleteProjectPhoto(db: QueryDb, photoId: string): Promise<
  * Deletes a project. With `returnMaterials`, glass and supplies it used go back
  * into inventory first; otherwise they stay used. Returns photo files to delete.
  */
-export async function deleteProject(db: QueryDb, id: string, returnMaterials: boolean): Promise<string[]> {
+export function deleteProject(db: QueryDb, id: string, returnMaterials: boolean): Promise<string[]> {
+  return atomically(db, () => deleteProjectSteps(db, id, returnMaterials));
+}
+
+async function deleteProjectSteps(db: QueryDb, id: string, returnMaterials: boolean): Promise<string[]> {
   if (returnMaterials) {
     for (const line of await db.getAllAsync<{ id: string }>('SELECT id FROM project_glass WHERE project_id = ?', [id])) {
-      await returnGlass(db, line.id);
+      await returnGlassSteps(db, line.id);
     }
     for (const line of await db.getAllAsync<{ id: string }>('SELECT id FROM project_supplies WHERE project_id = ?', [id])) {
-      await returnSupply(db, line.id);
+      await returnSupplySteps(db, line.id);
     }
   }
   const project = await getProject(db, id);
@@ -465,7 +496,11 @@ export type RepeatResult = { ok: true; id: string } | { ok: false; message: stri
  * Sheets she cut from aren't taken: the new project's notes list them, and she cuts them with
  * "Use glass → Part of a sheet" when she gets there, choosing what's left.
  */
-export async function makeAgain(db: QueryDb, projectId: string): Promise<RepeatResult> {
+export function makeAgain(db: QueryDb, projectId: string): Promise<RepeatResult> {
+  return atomically(db, () => makeAgainSteps(db, projectId));
+}
+
+async function makeAgainSteps(db: QueryDb, projectId: string): Promise<RepeatResult> {
   const project = await getProject(db, projectId);
   if (!project) return { ok: false, message: "That project isn't here anymore." };
   const plan = await planRepeat(db, projectId);
@@ -482,11 +517,11 @@ export async function makeAgain(db: QueryDb, projectId: string): Promise<RepeatR
     if (g.partial) continue;
     const amount: UseAmount =
       g.width_in !== null && g.height_in !== null ? { size: { width: g.width_in, height: g.height_in }, count: g.quantity } : { quantity: g.quantity };
-    const r = await takeGlass(db, id, g.glass_item_id, amount);
+    const r = await takeGlassSteps(db, id, g.glass_item_id, amount);
     if (!r.ok) return undoCopy(db, id, r.message);
   }
   for (const s of await listProjectSupplies(db, projectId)) {
-    const r = await takeSupply(db, id, s.supply_id, s.quantity);
+    const r = await takeSupplySteps(db, id, s.supply_id, s.quantity);
     if (!r.ok) return undoCopy(db, id, r.message);
   }
   return { ok: true, id };
@@ -494,6 +529,6 @@ export async function makeAgain(db: QueryDb, projectId: string): Promise<RepeatR
 
 /** If anything ran short partway, put back what was taken and remove the half-made copy. */
 async function undoCopy(db: QueryDb, id: string, message: string): Promise<RepeatResult> {
-  await deleteProject(db, id, true);
+  await deleteProjectSteps(db, id, true);
   return { ok: false, message };
 }

@@ -26,6 +26,11 @@ export function sizeLabel(width: number, height: number): string {
   return `${num(w)}×${num(h)}`;
 }
 
+/** "1 sheet of 6×12", "0 sheets of 12×12": plain words for the undo bar. */
+export function sheetCount(count: number, width: number, height: number): string {
+  return `${count} ${count === 1 ? 'sheet' : 'sheets'} of ${sizeLabel(width, height)}`;
+}
+
 /** Reads one side, like "12", "8.5" or "8 1/2". Null if it isn't a sensible size. */
 export function parseDimension(text: string): number | null {
   const n = parseAmount(text.replace(/("|in(ches)?)$/i, '').trim());

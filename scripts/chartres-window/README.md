@@ -37,15 +37,17 @@ shared shapes (arches, hand-cut pieces, ellipses).
 ## The animation
 
 `emit.py` also times the welcome animation, so the app and the preview play the same
-thing. It splits the big background panels into chunks, gives every chunk a start time
-and a place it flies in from, and groups the light into beams that shimmer once the
-window is whole:
+thing. It splits the big background panels into chunks and gives every chunk a start
+time; each snaps straight into its place and settles. `light.py` colors each shaft of
+light by the glass in its lancet, band by band across its width, with a second color
+for each band (the next most common glass in that strip) for the light to drift toward:
 
 - The three lancets build from the sill up, together: ground, then border, then
   medallions, then figures.
 - The rose fills from its centre out.
-- The lead closes over it, and the light starts breathing through: beams sway, pools
-  on the floor brighten and dim, and a few sparks catch in the glass.
+- The lead closes over it, and the light starts breathing through: shafts sway, their
+  colors drift slowly part of the way to their second colors and back, pools of color
+  below brighten and dim, and a few sparks catch in the glass.
 
 With Reduce Motion on, the pieces fade in place in about half the time and the light
 stays still.

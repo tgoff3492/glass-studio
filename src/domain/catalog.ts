@@ -85,3 +85,41 @@ function makerOf(maker?: string | null): CatalogGlass['maker'] | null {
   if (m.startsWith('ocean') || m.startsWith('spectrum')) return 'Oceanside';
   return null;
 }
+
+// ---------- browsing ----------
+
+export type CatalogMaker = CatalogGlass['maker'];
+
+/** The id a catalog glass has on the wish list: the same on every device. */
+export const catalogId = (g: Pick<CatalogGlass, 'maker' | 'code'>) => `${g.maker}:${g.code}`;
+
+/**
+ * One maker's colours for scrolling through, optionally narrowed to a colour family and
+ * words. Kept in the maker's own order, which groups related colours.
+ */
+export function browseCatalog(maker: CatalogMaker, family: string | null = null, words = ''): CatalogGlass[] {
+  const q = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return KEYS.filter(
+    ({ g, words: hay }) => g.maker === maker && (!family || g.colorFamily === family) && q.every((w) => hay.includes(w)),
+  ).map((k) => k.g);
+}
+
+/** Colour families one maker has, in the order the filter shows them. */
+export function familiesFor(maker: CatalogMaker, order: string[]): string[] {
+  const have = new Set(CATALOG.filter((g) => g.maker === maker).map((g) => g.colorFamily));
+  return order.filter((f) => have.has(f));
+}
+
+/**
+ * Which catalog glass she already has, as catalogId values, from her inventory's maker
+ * and code. Codes match however the label writes them ("0100-0030" is Bullseye 0100).
+ */
+export function ownedCatalogIds(items: { manufacturer: string | null; product_code: string | null }[]): Set<string> {
+  const owned = new Set<string>();
+  for (const item of items) {
+    // Without a maker, "100" could be either catalog's, so it isn't counted.
+    if (!item.product_code || !makerOf(item.manufacturer)) continue;
+    for (const g of findByCode(item.product_code, item.manufacturer)) owned.add(catalogId(g));
+  }
+  return owned;
+}

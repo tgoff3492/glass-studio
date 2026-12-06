@@ -59,6 +59,11 @@ export function addPhoto(source: PhotoSource): Promise<PhotoResult> {
   });
 }
 
+/** On the web the photo is the data itself, so the same text is already a copy. */
+export async function copyPhoto(uri: string): Promise<string | null> {
+  return uri;
+}
+
 export function deletePhoto(_uri: string): void {
   // Nothing to clean up; the photo lives inside the database row.
 }

@@ -9,10 +9,13 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CoeBadge } from '@/components/glass/CoeBadge';
 import { GlassThumb } from '@/components/glass/GlassThumb';
 import { PhotoSlot } from '@/components/glass/PhotoSlot';
+import { FiringRow } from '@/components/firing/FiringBits';
 import { BenchTimer } from '@/components/projects/BenchTimer';
 import { ScreenOptions, useDetailId, useLeave } from '@/components/split';
 import { CostCard } from '@/components/projects/CostCard';
 import { getPricing } from '@/db/settingsRepo';
+import { listFiringNotes } from '@/db/firingRepo';
+import { getIdea } from '@/db/ideasRepo';
 import { useUndo } from '@/components/Undo';
 import { projectGlassLineScopes, projectSupplyLineScopes } from '@/db/undoRepo';
 import { CoeBanner, StatusPill } from '@/components/projects/ProjectBits';
@@ -34,7 +37,7 @@ import {
   type ProjectGlassLine,
   type ProjectSupplyLine,
 } from '@/db/projectsRepo';
-import type { Photo, Project } from '@/db/types';
+import type { FiringNote, Idea, Photo, Project } from '@/db/types';
 import { formatQuantity } from '@/domain/glass';
 import { kindLabel, projectCoeWarning, statusSteps } from '@/domain/projects';
 import { supplyTitle } from '@/domain/supplies';
@@ -47,6 +50,8 @@ type Loaded = {
   glass: ProjectGlassLine[];
   supplies: ProjectSupplyLine[];
   photos: Photo[];
+  firings: FiringNote[];
+  idea: Idea | null;
   pricing: { hourlyCents: number | null; markupPercent: number | null };
 };
 
@@ -68,13 +73,15 @@ export default function ProjectScreen() {
       setData(null);
       return;
     }
-    const [glass, supplies, photos, pricing] = await Promise.all([
+    const [glass, supplies, photos, pricing, firings, idea] = await Promise.all([
       listProjectGlass(db, id),
       listProjectSupplies(db, id),
       listProjectPhotos(db, id),
       getPricing(db),
+      listFiringNotes(db, id),
+      project.idea_id ? getIdea(db, project.idea_id) : null,
     ]);
-    setData({ project, glass, supplies, photos, pricing });
+    setData({ project, glass, supplies, photos, pricing, firings, idea });
   }, [db, id]);
 
   useFocusEffect(
@@ -100,7 +107,8 @@ export default function ProjectScreen() {
     );
   }
 
-  const { project, glass, supplies, photos, pricing } = data;
+  const { project, glass, supplies, photos, pricing, firings, idea } = data;
+  const addFiring = () => router.push({ pathname: '/projects/[id]/firing', params: { id: project.id } });
   const warning = projectCoeWarning(project.kind, glass);
   const after = (fn: () => Promise<unknown>) => async () => {
     await fn();
@@ -150,6 +158,28 @@ export default function ProjectScreen() {
                   .filter(Boolean)
                   .join(' · ')}
               </Text>
+            )}
+            {idea && (
+              <Pressable
+                onPress={() => router.push({ pathname: '/ideas/[id]', params: { id: idea.id } })}
+                accessibilityRole="link"
+                style={styles.inlineLink}
+              >
+                <Ionicons name="bulb-outline" size={18} color={c.accent} />
+                <Text style={[styles.inlineLinkText, { color: c.accent }]}>{`From your ${idea.is_pattern ? 'pattern' : 'idea'}: ${idea.title}`}</Text>
+              </Pressable>
+            )}
+            {project.status === 'done' && (
+              <Pressable
+                onPress={() => router.push({ pathname: '/gallery/[id]', params: { id: project.id } })}
+                accessibilityRole="link"
+                style={styles.inlineLink}
+              >
+                <Ionicons name="images-outline" size={18} color={c.accent} />
+                <Text style={[styles.inlineLinkText, { color: c.accent }]}>
+                  {project.given_to ? `In your gallery · given to ${project.given_to}` : 'See it in your gallery'}
+                </Text>
+              </Pressable>
             )}
           </View>
 
@@ -256,6 +286,24 @@ export default function ProjectScreen() {
               ))
             )}
           </Section>
+
+          {(project.kind === 'fused' || firings.length > 0) && (
+            <Section title="Firing notes" action={{ label: '+ Add a firing', onPress: addFiring }}>
+              {firings.length === 0 ? (
+                <Text style={[styles.empty, { color: c.muted }]}>
+                  {'Each time it goes in the kiln, note what you set and how it came out, with before and after photos. Settings you loved are offered next time.'}
+                </Text>
+              ) : (
+                firings.map((f) => (
+                  <FiringRow
+                    key={f.id}
+                    note={f}
+                    onPress={() => router.push({ pathname: '/projects/[id]/firing', params: { id: project.id, note: f.id } })}
+                  />
+                ))
+              )}
+            </Section>
+          )}
 
           <Section title="Photos">
             <PhotoSlot
@@ -389,6 +437,8 @@ const styles = StyleSheet.create({
   title: { fontSize: type.title, fontWeight: '700' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' },
   tag: { fontSize: type.label, fontWeight: '600' },
+  inlineLink: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44 },
+  inlineLinkText: { fontSize: type.label, fontWeight: '700', flexShrink: 1 },
   body: { fontSize: type.body, lineHeight: type.body * 1.4 },
   small: { fontSize: type.small },
   card: { borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.md },

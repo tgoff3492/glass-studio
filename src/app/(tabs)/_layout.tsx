@@ -20,7 +20,8 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const tabs: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Inventory', icon: 'layers-outline' },
   { name: 'shopping', title: 'Shopping', icon: 'cart-outline' },
-  { name: 'projects', title: 'Projects', icon: 'images-outline' },
+  { name: 'projects', title: 'Projects', icon: 'color-palette-outline' },
+  { name: 'gallery', title: 'Gallery', icon: 'images-outline' },
   { name: 'settings', title: 'Settings', icon: 'settings-outline' },
 ];
 

@@ -2,6 +2,7 @@ import { formatQuantity } from '../domain/glass.ts';
 import { benchMinutes, statusChange, statusForKind, type ProjectFields } from '../domain/projects.ts';
 import { normalizeSize, sizeLabel } from '../domain/sizes.ts';
 import { atomically } from './atomic.ts';
+import { COVER_SQL } from './galleryRepo.ts';
 import { changeGlassSize, getGlass, listGlassSizes, setGlassQuantity, type QueryDb } from './glassRepo.ts';
 import { newId, nowIso } from './ids.ts';
 import { getSupply, setSupplyQuantity } from './suppliesRepo.ts';
@@ -36,10 +37,7 @@ export async function listProjects(db: QueryDb, filter: ProjectFilter = {}): Pro
   }
   return db.getAllAsync<ProjectListItem>(
     `SELECT p.*,
-       COALESCE(
-         (SELECT uri FROM photos WHERE owner_type = 'project' AND owner_id = p.id ORDER BY created_at DESC LIMIT 1),
-         p.pattern_photo_uri
-       ) AS cover_uri,
+       ${COVER_SQL} AS cover_uri,
        (SELECT COUNT(*) FROM project_glass WHERE project_id = p.id) AS glass_count
      FROM projects p` +
       (where.length ? ` WHERE ${where.join(' AND ')}` : '') +
@@ -52,14 +50,35 @@ export function getProject(db: QueryDb, id: string): Promise<Project | null> {
   return db.getFirstAsync<Project>('SELECT * FROM projects WHERE id = ?', [id]);
 }
 
-export async function createProject(db: QueryDb, fields: ProjectFields): Promise<string> {
+export type NewProjectExtras = {
+  /** A piece she already made, added straight to the gallery as Done. */
+  finished?: boolean;
+  /** The idea or pattern it starts from. */
+  ideaId?: string | null;
+  patternPhoto?: string | null;
+};
+
+export async function createProject(db: QueryDb, fields: ProjectFields, extras: NewProjectExtras = {}): Promise<string> {
   const id = newId();
   const now = nowIso();
+  const done = extras.finished === true;
   await db.runAsync(
-    "INSERT INTO projects (id, name, kind, status, minutes_spent, notes, created_at, updated_at) VALUES (?, ?, ?, 'idea', 0, ?, ?, ?)",
-    [id, fields.name, fields.kind, fields.notes, now, now],
+    `INSERT INTO projects (id, name, kind, status, minutes_spent, notes, idea_id, pattern_photo_uri, started_on, finished_on, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, fields.name, fields.kind, done ? 'done' : 'idea', fields.notes, extras.ideaId ?? null, extras.patternPhoto ?? null,
+      done ? today() : null, done ? today() : null, now, now],
   );
   return id;
+}
+
+/** Who a finished piece went to. Blank clears it. */
+export async function setGivenTo(db: QueryDb, id: string, givenTo: string): Promise<void> {
+  await db.runAsync('UPDATE projects SET given_to = ?, updated_at = ? WHERE id = ?', [givenTo.trim() || null, nowIso(), id]);
+}
+
+/** The day she finished it, for pieces added after the fact. YYYY-MM-DD. */
+export async function setFinishedOn(db: QueryDb, id: string, day: string): Promise<void> {
+  await db.runAsync("UPDATE projects SET finished_on = ?, updated_at = ? WHERE id = ? AND status = 'done'", [day, nowIso(), id]);
 }
 
 export async function updateProject(db: QueryDb, id: string, fields: ProjectFields): Promise<void> {
@@ -405,13 +424,19 @@ async function deleteProjectSteps(db: QueryDb, id: string, returnMaterials: bool
   }
   const project = await getProject(db, id);
   const photos = await listProjectPhotos(db, id);
+  const firings = await db.getAllAsync<{ before_photo_uri: string | null; after_photo_uri: string | null }>(
+    'SELECT before_photo_uri, after_photo_uri FROM firing_notes WHERE project_id = ?',
+    [id],
+  );
+  await db.runAsync('DELETE FROM firing_notes WHERE project_id = ?', [id]);
   await db.runAsync('DELETE FROM project_glass WHERE project_id = ?', [id]);
   await db.runAsync('DELETE FROM project_supplies WHERE project_id = ?', [id]);
   await db.runAsync("DELETE FROM photos WHERE owner_type = 'project' AND owner_id = ?", [id]);
   // Firings stay in the kiln log; only their link to this piece goes.
   await db.runAsync('DELETE FROM firing_projects WHERE project_id = ?', [id]);
   await db.runAsync('DELETE FROM projects WHERE id = ?', [id]);
-  return [...photos.map((p) => p.uri), ...(project?.pattern_photo_uri ? [project.pattern_photo_uri] : [])];
+  const firingPhotos = firings.flatMap((f) => [f.before_photo_uri, f.after_photo_uri]).filter((u): u is string => Boolean(u));
+  return [...photos.map((p) => p.uri), ...firingPhotos, ...(project?.pattern_photo_uri ? [project.pattern_photo_uri] : [])];
 }
 
 /** Projects that use a glass, for its page. */

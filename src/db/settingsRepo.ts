@@ -5,6 +5,8 @@ export const SETTING = {
   lastBackupAt: 'last_backup_at',
   lastSnapshotAt: 'last_snapshot_at',
   welcomeSeen: 'welcome_seen',
+  /** Which welcome this device has played; see domain/welcome. */
+  welcomeVersion: 'welcome_version',
   hourlyRateCents: 'hourly_rate_cents',
   markupPercent: 'markup_percent',
 } as const;

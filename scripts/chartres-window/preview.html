@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Katharos welcome animation</title>
+<style>
+/* VOICE: tender and quiet, a gift for Kathryn.
+   IDEA: a cathedral window being glazed, then lit by the sun.
+   PICTURE: the phone screen itself, playing the welcome.
+   COLOUR and TYPE: night blue, jewel glass, warm light; system sans with a script name.
+   LAYOUT: the phone centred, two plain controls under it. */
+:root{color-scheme:dark;--bg:#0E1326;--ink:#E6E9F5;--muted:#9AA3C2}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px;overflow:hidden}
+.holder{position:relative;flex:none}
+.phone{position:absolute;left:0;top:0;width:390px;height:844px;transform-origin:0 0;overflow:hidden;border-radius:44px;box-shadow:0 0 0 2px #2A3254,0 18px 60px rgba(0,0,0,.55);cursor:pointer;
+  background-color:#18203A;background-image:radial-gradient(ellipse 60% 48% at 50% 30%,rgba(98,122,214,.30),rgba(98,122,214,0) 70%),linear-gradient(180deg,#1D2546 0%,#18203A 55%,#141A31 100%)}
+.col{position:absolute;inset:0;padding:71px 24px 58px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.stage{position:relative;flex:none}
+.abs{position:absolute;display:block}
+.anim{will-change:transform,opacity}
+.words{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:16px;align-self:stretch;position:relative}
+.words>*{opacity:0}
+.mark{margin:0;color:#D7C9F7;font-size:16px;font-weight:700;letter-spacing:8px;margin-right:-8px}
+.name{margin:0;color:#FFF4DA;font-family:"Snell Roundhand","Apple Chancery","URW Chancery L",cursive;font-size:52px;font-weight:700;line-height:1.15}
+.line{margin:0;color:#EEE7FB;font-size:22px;font-weight:600}
+.small{margin:4px 0 0;color:#C9D0E4;font-size:16px;line-height:1.45;text-align:center}
+.mark,.name,.line,.small{text-shadow:0 1px 7px rgba(10,12,30,.65)}
+.begin{margin-top:16px;align-self:stretch;min-height:56px;border:0;border-radius:16px;background:#C9B6F2;color:#1C2540;font:700 19px/1 inherit;font-family:inherit}
+.skip{position:absolute;right:24px;top:55px;color:#8C96B4;font-size:14px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.controls button{min-height:44px;padding:0 18px;border-radius:22px;border:1px solid #3A4570;background:#1B2342;color:var(--ink);font:600 15px/1 inherit;font-family:inherit;cursor:pointer}
+.controls button:focus-visible{outline:2px solid #C9B6F2;outline-offset:2px}
+.note{margin:0;color:var(--muted);font-size:13px;text-align:center;max-width:420px}
+</style>
+</head>
+<body>
+<div class="holder" id="holder"><div class="phone" id="phone" role="img" aria-label="The Katharos welcome screen playing: a Chartres stained glass window coming together piece by piece, then light shimmering through it"><div class="col"><div class="stage" id="stage"></div>
+<div class="words" id="words"><p class="mark">KATHAROS</p><p class="name">For Kathryn</p><p class="line">Every piece in its place.</p><p class="small">Katharos is Greek for pure and clear, a word long tied to your name.<br>Made with love by Taylor.</p><button class="begin" type="button" tabindex="-1">Let’s begin</button></div></div><div class="skip" id="skip">Tap to skip</div></div></div>
+<div class="controls"><button type="button" id="again">Play again</button><button type="button" id="calm">Play with Reduce Motion</button></div>
+<p class="note" id="note">Loading the window…</p>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const phone = $('phone'), stage = $('stage'), holder = $('holder'), words = $('words'), skip = $('skip'), note = $('note');
+const NS = 'http://www.w3.org/2000/svg';
+let W, running = [], timers = [];
+
+function fit() {
+  const s = Math.min((innerWidth - 24) / 390, (innerHeight - 110) / 844, 1);
+  phone.style.transform = `scale(${s})`;
+  holder.style.width = 390 * s + 'px';
+  holder.style.height = 844 * s + 'px';
+}
+addEventListener('resize', fit); fit();
+
+function svg(box, inner, px) {
+  const e = document.createElementNS(NS, 'svg');
+  e.setAttribute('viewBox', box.join(' '));
+  e.setAttribute('width', px[0]); e.setAttribute('height', px[1]);
+  e.innerHTML = inner;
+  return e;
+}
+function at(el, b, origin, s) {
+  el.classList.add('abs');
+  Object.assign(el.style, { left: (b[0] - origin[0]) * s + 'px', top: (b[1] - origin[1]) * s + 'px', width: b[2] * s + 'px', height: b[3] * s + 'px' });
+  return el;
+}
+
+function build(D) {
+  W = D;
+  const vb = D.vb, winW = 256, s = winW / vb[2], winH = winW * vb[3] / vb[2];
+  stage.style.width = winW + 'px'; stage.style.height = winH + 'px';
+  const F = D.frame, L = D.light, LV = [-480, -272, 960, 1040];
+  const els = { chunks: [] };
+
+  // the light, behind everything in the window
+  const light = document.createElement('div');
+  at(light, LV, vb, s); light.style.opacity = 0; els.light = light;
+  const b = L.bloom, bb = [b.cx - b.rx, b.cy - b.ry, b.rx * 2, b.ry * 2];
+  light.append(at(svg(bb, `<defs><radialGradient id="bl" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFE9B8" stop-opacity="0.42"/><stop offset="0.45" stop-color="#9DB4FF" stop-opacity="0.16"/><stop offset="1" stop-color="#9DB4FF" stop-opacity="0"/></radialGradient></defs><ellipse cx="${b.cx}" cy="${b.cy}" rx="${b.rx}" ry="${b.ry}" fill="url(#bl)"/>`, [bb[2] * s, bb[3] * s]), bb, LV, s));
+  // each shaft and pool twice: in its own colours, and in the colours it drifts toward
+  const two = (box, draw) => {
+    const e = at(document.createElement('div'), box, LV, s);
+    const layers = [1, 2].map((k) => { const l = svg(box, draw(k), [box[2] * s, box[3] * s]); l.style.position = 'absolute'; l.style.inset = '0'; e.append(l); return l; });
+    layers[1].style.opacity = 0;
+    e.classList.add('anim'); light.append(e); e.layers = layers; return e;
+  };
+  els.pools = L.pools.map((p, i) => {
+    const pb = [p.cx - p.rx, p.cy - p.ry, p.rx * 2, p.ry * 2];
+    return two(pb, (k) => { const c = k === 1 ? p.a : p.b; return `<defs><radialGradient id="po${i}${k}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="${p.o}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs><ellipse cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="url(#po${i}${k})"/>`; });
+  });
+  els.shafts = L.shafts.map((t, i) => two(t.box, (k) => {
+    const [x, y, w, h] = t.box, id = `sh${i}${k}`;
+    return `<defs><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${t.top}" x2="0" y2="${t.floor}"><stop offset="0" stop-color="#fff" stop-opacity="0.3"/><stop offset="0.2" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      `<mask id="${id}m" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id}f)"/></mask>` +
+      t.segs.map(([x1, y1, x2, y2], j) => `<linearGradient id="${id}_${j}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">` + t.bands.map((b) => `<stop offset="${b[0]}" stop-color="${b[k]}"/>`).join('') + '</linearGradient>').join('') +
+      `</defs><g mask="url(#${id}m)">` + t.paths.map(([j, d, o]) => `<path d="${d}" fill="url(#${id}_${j})" opacity="${o}"/>`).join('') + '</g>';
+  }));
+  stage.append(light);
+
+  // the frosted frame, with dark openings
+  const frames = F.lancets.map((d) => `<path d="${d}" fill="none" stroke="#262C46" stroke-width="4.2"/><path d="${d}" fill="none" stroke="#8A94B8" stroke-width="0.8" opacity="0.6" transform="translate(-0.8 -0.8)"/>`).join('') + `<path d="${F.rose}" fill="none" stroke="#262C46" stroke-width="3"/><path d="${F.outer}" fill="none" stroke="#2A3150" stroke-width="5"/><path d="${F.outerIn}" fill="none" stroke="#E4EAF7" stroke-width="1" opacity="0.55"/>`;
+  const frame = at(svg(vb, `<defs><linearGradient id="fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C3CDE8"/><stop offset="0.55" stop-color="#AEBBDF"/><stop offset="1" stop-color="#8E9CC8"/></linearGradient><radialGradient id="frg" cx="0.5" cy="0.42" r="0.6"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient><pattern id="gr" width="80" height="80" patternUnits="userSpaceOnUse"><image width="80" height="80" href="${D.frost}"/></pattern></defs><path d="${F.outer}" fill="url(#fr)"/><path d="${F.outer}" fill="url(#frg)"/>` + F.panes.map(([d, w, o]) => `<path d="${d}" fill="${w ? '#FFFFFF' : '#1B2244'}" fill-opacity="${o}"/>`).join('') + `<path d="${F.outer}" fill="url(#gr)"/><path d="${F.paneLeads}" fill="none" stroke="#3A4266" stroke-width="1.5" stroke-linejoin="round"/><path d="${F.open}" fill="#0B1022"/>` + frames, [winW, winH]), vb, vb, s);
+  frame.style.opacity = 0; els.frame = frame; stage.append(frame);
+
+  // the glass, one small drawing per chunk
+  for (const g of D.groups) {
+    let defs = '';
+    for (const k of new Set(g.runs.map((r) => r[0]))) { const [cx, cy, a, m, z] = D.grads[k]; defs += `<radialGradient id="${g.id}-${k}" cx="${cx}" cy="${cy}" r="0.78"><stop offset="0" stop-color="${a}"/><stop offset="0.55" stop-color="${m}"/><stop offset="1" stop-color="${z}"/></radialGradient>`; }
+    const inner = `<defs>${defs}</defs><g stroke="#0D111C" stroke-linejoin="round">` + g.runs.map(([k, thin, d]) => `<path d="${d}" fill="url(#${g.id}-${k})" stroke-width="${thin ? 0.8 : 1.5}"/>`).join('') + `</g><g fill="none" stroke="#2A1A10" stroke-linecap="round">` + g.paint.map(([d, w, o]) => `<path d="${d}" stroke-width="${w}" stroke-opacity="${o}"/>`).join('') + '</g>' + g.dots.map(([x, y, r, c, o]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${o}"/>`).join('');
+    const e = at(svg(g.box, inner, [g.box[2] * s, g.box[3] * s]), g.box, vb, s);
+    e.classList.add('anim'); e.style.opacity = 0; stage.append(e); els.chunks.push(e);
+  }
+
+  // lead and iron
+  const lead = at(svg(vb, `<defs><clipPath id="op"><path d="${F.open}"/></clipPath><radialGradient id="lit" cx="0.5" cy="0.3" r="0.75"><stop offset="0" stop-color="#FFF4D6" stop-opacity="0.3"/><stop offset="0.6" stop-color="#FFF4D6" stop-opacity="0.06"/><stop offset="1" stop-color="#FFF4D6" stop-opacity="0"/></radialGradient><radialGradient id="vig" cx="0.5" cy="0.45" r="0.72"><stop offset="0.5" stop-color="#05070F" stop-opacity="0"/><stop offset="1" stop-color="#05070F" stop-opacity="0.6"/></radialGradient></defs><g clip-path="url(#op)"><path d="${F.bars}" stroke="#07090F" stroke-width="3.6" fill="none"/><path d="${F.bars}" stroke="#7A84A3" stroke-width="0.7" fill="none" opacity="0.8" transform="translate(-0.9 -1.1)"/><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#lit)"/></g>` + [...F.lancets, F.rose].map((d) => `<path d="${d}" fill="url(#vig)"/>`).join('') + frames, [winW, winH]), vb, vb, s);
+  lead.style.opacity = 0; els.lead = lead; stage.append(lead);
+
+  // the sun catching the glass
+  const shine = document.createElement('div'); at(shine, vb, vb, s); shine.style.opacity = 0; els.shine = shine;
+  const sheen = at(svg(vb, `<defs><clipPath id="shc"><path d="${F.open}"/></clipPath><radialGradient id="shn" cx="0.5" cy="0.38" r="0.7"><stop offset="0" stop-color="#FFF4D6" stop-opacity="0.35"/><stop offset="1" stop-color="#FFF4D6" stop-opacity="0"/></radialGradient></defs><rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="url(#shn)" clip-path="url(#shc)"/>`, [winW, winH]), vb, vb, s);
+  sheen.classList.add('anim'); sheen.style.opacity = 0.15; shine.append(sheen); els.sheen = sheen;
+  els.sparks = L.glints.map(([x, y, size], i) => {
+    const px = size * 2 * s;
+    const e = svg([-10, -10, 20, 20], `<defs><radialGradient id="sp${i}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.25" stop-color="#FFF6DC" stop-opacity="0.7"/><stop offset="1" stop-color="#FFF6DC" stop-opacity="0"/></radialGradient></defs><circle r="10" fill="url(#sp${i})"/><path d="M0 -10L0.6 0L0 10L-0.6 0ZM-10 0L0 0.6L10 0L0 -0.6Z" fill="#FFFFFF" opacity="0.85"/>`, [px, px]);
+    e.classList.add('abs', 'anim');
+    Object.assign(e.style, { left: (x - vb[0]) * s - px / 2 + 'px', top: (y - vb[1]) * s - px / 2 + 'px', opacity: 0 });
+    shine.append(e); return e;
+  });
+  stage.append(shine);
+
+  // the band of sunlight that passes once
+  const sweep = at(svg(vb, `<defs><clipPath id="swc"><path d="${F.outer}"/></clipPath><linearGradient id="bm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs><g clip-path="url(#swc)"><g transform="rotate(18)"><rect id="beam" x="-300" y="-600" width="90" height="1200" fill="url(#bm)" opacity="0"/></g></g>`, [winW, winH]), vb, vb, s);
+  stage.append(sweep); els.beam = sweep.querySelector('#beam');
+  return els;
+}
+
+const settle = 'cubic-bezier(0.2, 1.3, 0.35, 1)';
+const sine = 'cubic-bezier(0.37, 0, 0.63, 1)';
+let E;
+function stop() {
+  for (const a of running) a.cancel();
+  for (const t of timers) clearTimeout(t);
+  running = []; timers = [];
+}
+function go(el, frames, opts) { const a = el.animate(frames, { fill: 'both', ...opts }); running.push(a); return a; }
+
+function play(calm) {
+  stop();
+  const T = W.timing, s = 256 / W.vb[2];
+  skip.style.display = '';
+  phone.onclick = () => end(calm);
+  go(E.frame, [{ opacity: 0 }, { opacity: 1 }], { duration: T.frameMs, easing: 'ease-out' });
+  W.groups.forEach((g, i) => {
+    const [dx, dy, turn, from] = calm ? [0, 0, 0, 1] : g.from;
+    go(E.chunks[i], [
+      { opacity: 0, transform: `translate(${dx * s}px, ${dy * s}px) rotate(${turn}deg) scale(${from})` },
+      { opacity: 1, offset: 0.25 },
+      { opacity: 1, transform: 'none' },
+    ], { duration: calm ? 450 : T.flightMs, delay: calm ? g.t * 0.6 : g.t, easing: calm ? 'linear' : settle });
+  });
+  const whole = calm ? Math.max(...W.groups.map((g) => g.t * 0.6)) + 450 : T.assembledMs;
+  // the moment it's whole, it all happens at once: lead, colour, sweep and shimmer
+  go(E.lead, [{ opacity: 0 }, { opacity: 1 }], { duration: 450, delay: whole, easing: 'ease-out' });
+  timers.push(setTimeout(() => light(calm), whole));
+}
+function light(calm, quick) {
+  skip.style.display = 'none';
+  phone.onclick = null;
+  const T = quick ? 0 : 1;
+  go(E.light, [{ opacity: 0 }, { opacity: 1 }], { duration: 2000 * T, easing: 'cubic-bezier(0.33,1,0.68,1)' });
+  go(E.shine, [{ opacity: 0 }, { opacity: 1 }], { duration: 2000 * T, easing: 'cubic-bezier(0.33,1,0.68,1)' });
+  if (!calm && !quick) go(E.beam, [{ opacity: 0, transform: 'translateX(0px)' }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.85 }, { opacity: 0, transform: 'translateX(510px)' }], { duration: 1600, easing: 'ease-in-out', fill: 'none' });
+  [...words.children].forEach((w, i) => go(w, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: quick ? 350 : 650, delay: (quick ? 0 : 700) + i * (quick ? 120 : 380), easing: 'cubic-bezier(0.33,1,0.68,1)' }));
+  if (calm) {
+    // still light: shafts and pools held halfway, no sparks
+    W.light.shafts.forEach((t, i) => (E.shafts[i].style.opacity = (t.low + 1) / 2));
+    return;
+  }
+  W.light.shafts.forEach((t, i) => go(E.shafts[i], [{ opacity: t.low, transform: `translateX(${-t.drift * 256 / 320}px)` }, { opacity: 1, transform: `translateX(${t.drift * 256 / 320}px)` }], { duration: t.period / 2, delay: -t.phase * t.period / 2, iterations: Infinity, direction: 'alternate', easing: sine, fill: 'both' }));
+  W.light.pools.forEach((p, i) => go(E.pools[i], [{ opacity: 0.55, transform: 'scale(0.94)' }, { opacity: 1, transform: 'scale(1.05)' }], { duration: p.period / 2, delay: -p.phase * p.period / 2, iterations: Infinity, direction: 'alternate', easing: sine }));
+  // the colours drift slowly part of the way to the next colour in the glass, and back
+  const H = W.light.hueShift;
+  const drift = (e, [period, phase]) => {
+    const delay = -phase * period / 2;
+    go(e.layers[0], [{ opacity: 1 }, { opacity: 1 - H }], { duration: period / 2, delay, iterations: Infinity, direction: 'alternate', easing: sine });
+    go(e.layers[1], [{ opacity: 0 }, { opacity: H }], { duration: period / 2, delay, iterations: Infinity, direction: 'alternate', easing: sine });
+  };
+  W.light.shafts.forEach((t, i) => drift(E.shafts[i], t.hue));
+  W.light.pools.forEach((p, i) => drift(E.pools[i], W.light.shafts[p.shaft].hue));
+  go(E.sheen, [{ opacity: 0.15 }, { opacity: 0.7 }], { duration: 2600, iterations: Infinity, direction: 'alternate', easing: sine });
+  W.light.glints.forEach(([, , , delay, period], i) => {
+    const total = 1100 + period;
+    go(E.sparks[i], [
+      { opacity: 0, transform: 'scale(0.3) rotate(-20deg)' },
+      { opacity: 1, transform: 'scale(1) rotate(25deg)', offset: 450 / total, easing: 'ease-in' },
+      { opacity: 0, transform: 'scale(0.3) rotate(-20deg)', offset: 1100 / total },
+      { opacity: 0, transform: 'scale(0.3) rotate(-20deg)' },
+    ], { duration: total, delay, iterations: Infinity, easing: 'linear' });
+  });
+}
+function end(calm) {
+  stop();
+  for (const el of [E.frame, E.lead, ...E.chunks]) go(el, [{ opacity: 1, transform: 'none' }], { duration: 0 });
+  light(calm, true);
+}
+
+$('again').onclick = () => play(false);
+$('calm').onclick = () => play(true);
+fetch('welcome.json').then((r) => r.json()).then((D) => {
+  E = build(D);
+  note.textContent = 'Tap the screen to skip, as she can in the app.';
+  play(matchMedia('(prefers-reduced-motion: reduce)').matches);
+}).catch(() => { note.textContent = 'The window couldn’t load. Try reloading the page.'; });
+}
+</script>
+</body>
+</html>

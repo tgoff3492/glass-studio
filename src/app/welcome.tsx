@@ -1,45 +1,65 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { FallingLight, GlassPieces, GlassShimmer, WindowFrame, WindowLeading, WindowSweep, windowHeight } from '@/components/welcome/ChartresWindow';
 import { SETTING, setSetting } from '@/db/settingsRepo';
+import { GROUPS, TIMING, VIEWBOX } from '@/domain/chartresWindow';
 import { WELCOME_VERSION } from '@/domain/welcome';
-import { LEAD, WINDOW_RADIUS, roseWindowPieces, type Piece } from '@/domain/roseWindow';
 import { space, type } from '@/theme/theme';
 
-// The welcome Kathryn sees the first time she opens the app: pieces of colored glass
-// fly in and settle into a rose window, the lead lines close around them, light passes
-// through, and the window glows. Tap anywhere to skip. Replay it from Settings.
+// The welcome Kathryn sees the first time she opens the app: a window after the west
+// front of Chartres Cathedral, set in frosted glass. It comes together piece by piece,
+// from the sill up, the way a glazier builds one: grounds and borders a few pieces at a
+// time, each scene as a panel, its figures after it, then the rose from its centre out.
+// The moment it's whole, the lead and iron close, sunlight sweeps across and colored light
+// falls through onto the screen in the colors of the glass, shimmering and shifting, all
+// at once. Tap anywhere to skip. Replay it from Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
 
 const NIGHT = '#18203A';
 const native = Platform.OS !== 'web';
-const VIEWBOX = '-110 -110 220 220';
+/** Room the words and the button need under the window. */
+const WORDS_HEIGHT = 360;
 
 export default function WelcomeScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const size = Math.min(width * 0.78, height * 0.42, 400);
-  const pieces = useMemo(() => roseWindowPieces(), []);
-  // With Reduce Motion on, the pieces fade into place instead of flying in, so the welcome
-  // still plays. It used to skip straight to the finished window, which looked like nothing
-  // happened.
+  // As tall as the screen allows with the words still fitting under it, but never so
+  // wide it crowds the edges.
+  const winW = Math.round(
+    Math.max(
+      150,
+      Math.min(
+        ((height - insets.top - insets.bottom - WORDS_HEIGHT) * VIEWBOX[2]) / VIEWBOX[3],
+        (height * 0.52 * VIEWBOX[2]) / VIEWBOX[3],
+        (width - space.lg * 2) * 0.8,
+        360,
+      ),
+    ),
+  );
+  const winH = windowHeight(winW);
+  const scale = winW / VIEWBOX[2];
+
+  // With Reduce Motion on, the glass fades into place instead of flying in, so the welcome
+  // still plays, and the light stays still instead of shimmering.
   const [calm, setCalm] = useState<boolean | null>(null);
-  const flights = useMemo(() => planFlights(pieces, size, calm === true), [pieces, size, calm]);
 
   // Animated values are made once and kept; React never needs to re-render for them.
-  const [{ progress, lead, sweep, glow, words }] = useState(() => ({
-    progress: pieces.map(() => new Animated.Value(0)),
+  const [{ frame, progress, lead, sweep, glow, words }] = useState(() => ({
+    frame: new Animated.Value(0),
+    progress: GROUPS.map(() => new Animated.Value(0)),
     lead: new Animated.Value(0),
     sweep: new Animated.Value(0),
     glow: new Animated.Value(0),
     words: [0, 1, 2, 3, 4].map(() => new Animated.Value(0)),
   }));
   const [done, setDone] = useState(false);
+  const [shimmer, setShimmer] = useState(false);
   const [showSkip, setShowSkip] = useState(true);
   const running = useRef<Animated.CompositeAnimation | null>(null);
   const skipped = useRef(false);
@@ -47,10 +67,12 @@ export default function WelcomeScreen() {
   const showEnd = () => {
     skipped.current = true;
     running.current?.stop();
+    frame.setValue(1);
     progress.forEach((p) => p.setValue(1));
     lead.setValue(1);
     glow.setValue(1);
     sweep.setValue(1);
+    setShimmer(calm !== true);
     Animated.stagger(
       120,
       words.map((w) => Animated.timing(w, { toValue: 1, duration: 350, useNativeDriver: native })),
@@ -71,32 +93,44 @@ export default function WelcomeScreen() {
   useEffect(() => {
     if (calm === null || skipped.current) return;
     let cancelled = false;
-    const fly = calm
-      ? Animated.stagger(
-          30,
-          flights.order.map((i) => Animated.timing(progress[i], { toValue: 1, duration: 500, useNativeDriver: native })),
-        )
-      : Animated.stagger(
-          55,
-          flights.order.map((i) => Animated.spring(progress[i], { toValue: 1, damping: 13, stiffness: 80, mass: 0.9, useNativeDriver: native })),
-        );
+    const show = Animated.timing(frame, { toValue: 1, duration: TIMING.frameMs, easing: Easing.out(Easing.quad), useNativeDriver: native });
+    // Every piece snaps straight into its place at its own moment, quick and clean, then
+    // settles with the smallest give, like glass pressed into the lead. Calm: each simply
+    // fades in, a little quicker.
+    const settle = Easing.bezier(0.2, 1.3, 0.35, 1);
+    const pieces = GROUPS.map((g, i) =>
+      Animated.sequence([
+        Animated.delay(calm ? g.t * 0.6 : g.t),
+        Animated.timing(progress[i], {
+          toValue: 1,
+          duration: calm ? 450 : TIMING.flightMs,
+          easing: calm ? Easing.linear : settle,
+          useNativeDriver: native,
+        }),
+      ]),
+    );
     const close = Animated.timing(lead, { toValue: 1, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: native });
-    const light = Animated.parallel([
-      // No moving beam when she's asked for less motion.
-      Animated.timing(sweep, { toValue: calm ? 0 : 1, duration: calm ? 0 : 1500, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }),
-      Animated.timing(glow, { toValue: 1, duration: 1800, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+    const shine = Animated.parallel([
+      // No moving beam when she's asked for less motion. The beam is drawn inside the
+      // window's own outline, which the native driver can't animate, so it runs in JS.
+      Animated.timing(sweep, { toValue: calm ? 0 : 1, duration: calm ? 0 : 1600, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }),
+      Animated.timing(glow, { toValue: 1, duration: 2000, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
     ]);
     const text = Animated.stagger(
       380,
       words.map((w) => Animated.timing(w, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: native })),
     );
 
-    running.current = Animated.sequence([Animated.delay(350), fly, Animated.delay(150), close]);
+    running.current = Animated.parallel([show, ...pieces]);
     running.current.start(({ finished }) => {
       if (!finished || cancelled) return;
       setShowSkip(false);
       tap('soft');
-      running.current = Animated.sequence([light, text]);
+      // The moment the last piece is set, it all happens at once: the lead closes, the
+      // color settles in, the sun sweeps across the whole window, and the light starts
+      // shimmering through. The words follow. The shimmer keeps on until she moves on.
+      if (!calm) setShimmer(true);
+      running.current = Animated.parallel([close, shine, Animated.sequence([Animated.delay(700), text])]);
       running.current.start(({ finished: f }) => {
         if (f && !cancelled) setDone(true);
       });
@@ -129,89 +163,54 @@ export default function WelcomeScreen() {
       accessible={!done}
       accessibilityLabel={done ? undefined : 'Welcome animation. Tap to skip.'}
     >
-      <View style={[styles.stage, { width: size * 1.35, height: size * 1.35 }]}>
-        {/* Warm light behind the window once it's whole. */}
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            { opacity: glow, transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 0.7, 1] }) }] },
-          ]}
-        >
-          <Svg width="100%" height="100%" viewBox="-150 -150 300 300">
-            <Defs>
-              <RadialGradient id="halo">
-                <Stop offset="0.45" stopColor="#FFE7A8" stopOpacity="0.55" />
-                <Stop offset="1" stopColor="#FFE7A8" stopOpacity="0" />
-              </RadialGradient>
-            </Defs>
-            <Circle r="150" fill="url(#halo)" />
-          </Svg>
+      <NightSky />
+
+      <View style={{ width: winW, height: winH }}>
+        {/* Colored light falling through the window, onto everything below it. */}
+        <FallingLight windowWidth={winW} glow={glow} shimmer={shimmer} />
+
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: frame }]}>
+          <WindowFrame width={winW} />
         </Animated.View>
 
-        <View style={{ width: size, height: size }}>
-          {/* The lead that holds it all together. */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: lead }]}>
-            <Svg width={size} height={size} viewBox={VIEWBOX}>
-              <Circle r={WINDOW_RADIUS} fill={LEAD} />
-            </Svg>
-          </Animated.View>
-
-          {pieces.map((p, i) => {
-            const f = flights.paths[i];
-            const v = progress[i];
-            return (
-              <Animated.View
-                key={p.id}
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    opacity: v.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 1, 1] }),
-                    transform: [
-                      { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [f.dx, 0] }) },
-                      { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [f.dy, 0] }) },
-                      { rotate: v.interpolate({ inputRange: [0, 1], outputRange: [`${f.turn}deg`, '0deg'] }) },
-                      { scale: v.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 0.55, 1] }) },
-                    ],
-                  },
-                ]}
-              >
-                <Svg width={size} height={size} viewBox={VIEWBOX}>
-                  <Path d={p.d} fill={p.fill} stroke={LEAD} strokeWidth={3} strokeLinejoin="round" />
-                </Svg>
-              </Animated.View>
-            );
-          })}
-
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: lead }]}>
-            <Svg width={size} height={size} viewBox={VIEWBOX}>
-              <Circle r={WINDOW_RADIUS - 2} fill="none" stroke={LEAD} strokeWidth={6} />
-            </Svg>
-          </Animated.View>
-
-          {/* Sunlight passing across the glass. */}
-          <View style={[StyleSheet.absoluteFill, { borderRadius: size / 2, overflow: 'hidden' }]} pointerEvents="none">
+        {GROUPS.map((g, i) => {
+          const [dx, dy, turn, from] = calm ? [0, 0, 0, 1] : g.from;
+          const v = progress[i];
+          const [x, y, w, h] = g.box;
+          return (
             <Animated.View
+              key={g.id}
               style={{
                 position: 'absolute',
-                top: -size * 0.3,
-                width: size * 0.5,
-                height: size * 1.6,
-                opacity: sweep.interpolate({ inputRange: [0, 0.1, 0.85, 1], outputRange: [0, 1, 1, 0] }),
-                transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [-size * 0.6, size * 1.1] }) }, { rotate: '18deg' }],
+                left: (x - VIEWBOX[0]) * scale,
+                top: (y - VIEWBOX[1]) * scale,
+                width: w * scale,
+                height: h * scale,
+                opacity: v.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 1, 1] }),
+                transform: [
+                  { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [dx * scale, 0] }) },
+                  { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [dy * scale, 0] }) },
+                  { rotate: v.interpolate({ inputRange: [0, 1], outputRange: [`${turn}deg`, '0deg'] }) },
+                  { scale: v.interpolate({ inputRange: [0, 1], outputRange: [from, 1] }) },
+                ],
               }}
             >
-              <Svg width="100%" height="100%">
-                <Defs>
-                  <LinearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0" />
-                    <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity="0.6" />
-                    <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-                  </LinearGradient>
-                </Defs>
-                <Rect width="100%" height="100%" fill="url(#beam)" />
-              </Svg>
+              <GlassPieces group={g} scale={scale} />
             </Animated.View>
-          </View>
+          );
+        })}
+
+        {/* The lead and iron that hold it all together. */}
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: lead }]} pointerEvents="none">
+          <WindowLeading width={winW} />
+        </Animated.View>
+
+        {/* The sun catching the glass: a slow sheen and twinkling sparks. */}
+        <GlassShimmer width={winW} glow={glow} shimmer={shimmer} />
+
+        {/* Sunlight passing across the glass. */}
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <WindowSweep width={winW} sweep={sweep} />
         </View>
       </View>
 
@@ -240,39 +239,27 @@ export default function WelcomeScreen() {
   );
 }
 
-/** Where each piece starts, and the order they arrive in: center, petals, then the outer ring clockwise. */
-function planFlights(pieces: Piece[], size: number, still = false) {
-  const rand = seeded(1952);
-  const paths = pieces.map((p) => {
-    if (still) return { dx: 0, dy: 0, turn: 0 };
-    const len = Math.hypot(p.cx, p.cy) || 1;
-    const [ux, uy] = p.ring === 0 ? [0, 1] : [p.cx / len, p.cy / len];
-    const far = size * (0.75 + rand() * 0.55);
-    const side = (rand() - 0.5) * size * 0.5;
-    return {
-      dx: ux * far - uy * side,
-      dy: uy * far + ux * side,
-      turn: Math.round((rand() - 0.5) * 240),
-    };
-  });
-  const angle = (p: Piece) => (Math.atan2(p.cy, p.cx) + Math.PI * 2.5) % (Math.PI * 2);
-  const order = pieces
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => a.p.ring - b.p.ring || angle(a.p) - angle(b.p))
-    .map((x) => x.i);
-  return { paths, order };
-}
-
-/** The same "random" scatter every time, so the welcome always looks the way it was designed. */
-function seeded(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** The deep blue behind it all, a little lighter where the window hangs. */
+function NightSky() {
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#1D2546" />
+            <Stop offset="0.55" stopColor={NIGHT} />
+            <Stop offset="1" stopColor="#141A31" />
+          </LinearGradient>
+          <RadialGradient id="sky-glow" cx="0.5" cy="0.3" r="0.55">
+            <Stop offset="0" stopColor="#627AD6" stopOpacity="0.3" />
+            <Stop offset="0.7" stopColor="#627AD6" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#sky)" />
+        <Rect width="100%" height="100%" fill="url(#sky-glow)" />
+      </Svg>
+    </View>
+  );
 }
 
 function tap(kind: 'soft' | 'success') {
@@ -283,20 +270,23 @@ function tap(kind: 'soft' | 'success') {
 
 const script = Platform.select({ ios: 'SnellRoundhand-Bold', android: 'serif', default: 'Georgia, "Times New Roman", serif' });
 
+/** A soft dark edge on the words, so they read over the colored light. */
+const shadowed = { textShadowColor: 'rgba(10,12,30,0.65)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 7 };
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: NIGHT, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
-  stage: { alignItems: 'center', justifyContent: 'center' },
-  words: { alignItems: 'center', gap: space.sm, marginTop: -space.lg, maxWidth: 520 },
-  wordmark: { color: '#C9B6F2', fontSize: type.label, fontWeight: '700', letterSpacing: 8, textAlign: 'center', marginRight: -8 },
+  words: { alignItems: 'center', gap: space.sm, marginTop: space.md, maxWidth: 520 },
+  wordmark: { ...shadowed, color: '#D7C9F7', fontSize: type.label, fontWeight: '700', letterSpacing: 8, textAlign: 'center', marginRight: -8 },
   forName: {
+    ...shadowed,
     color: '#FFF4DA',
     fontFamily: script,
     fontSize: Platform.OS === 'ios' ? 52 : 44,
     fontStyle: Platform.OS === 'ios' ? 'normal' : 'italic',
     textAlign: 'center',
   },
-  line: { color: '#E6DDF9', fontSize: type.heading, fontWeight: '600', textAlign: 'center' },
-  small: { color: '#B9C2DA', fontSize: type.label, lineHeight: type.label * 1.45, textAlign: 'center', marginTop: space.xs },
+  line: { ...shadowed, color: '#EEE7FB', fontSize: type.heading, fontWeight: '600', textAlign: 'center' },
+  small: { ...shadowed, color: '#C9D0E4', fontSize: type.label, lineHeight: type.label * 1.45, textAlign: 'center', marginTop: space.xs },
   buttonWrap: { marginTop: space.lg, alignSelf: 'stretch' },
   button: {
     minHeight: 56,

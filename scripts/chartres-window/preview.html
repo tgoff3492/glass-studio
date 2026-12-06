@@ -81,15 +81,24 @@ function build(D) {
   at(light, LV, vb, s); light.style.opacity = 0; els.light = light;
   const b = L.bloom, bb = [b.cx - b.rx, b.cy - b.ry, b.rx * 2, b.ry * 2];
   light.append(at(svg(bb, `<defs><radialGradient id="bl" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFE9B8" stop-opacity="0.42"/><stop offset="0.45" stop-color="#9DB4FF" stop-opacity="0.16"/><stop offset="1" stop-color="#9DB4FF" stop-opacity="0"/></radialGradient></defs><ellipse cx="${b.cx}" cy="${b.cy}" rx="${b.rx}" ry="${b.ry}" fill="url(#bl)"/>`, [bb[2] * s, bb[3] * s]), bb, LV, s));
+  // each shaft and pool twice: in its own colours, and in the colours it drifts toward
+  const two = (box, draw) => {
+    const e = at(document.createElement('div'), box, LV, s);
+    const layers = [1, 2].map((k) => { const l = svg(box, draw(k), [box[2] * s, box[3] * s]); l.style.position = 'absolute'; l.style.inset = '0'; e.append(l); return l; });
+    layers[1].style.opacity = 0;
+    e.classList.add('anim'); light.append(e); e.layers = layers; return e;
+  };
   els.pools = L.pools.map((p, i) => {
     const pb = [p.cx - p.rx, p.cy - p.ry, p.rx * 2, p.ry * 2];
-    const e = at(svg(pb, `<defs><radialGradient id="po${i}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${p.c}" stop-opacity="${p.o}"/><stop offset="1" stop-color="${p.c}" stop-opacity="0"/></radialGradient></defs><ellipse cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="url(#po${i})"/>`, [pb[2] * s, pb[3] * s]), pb, LV, s);
-    e.classList.add('anim'); light.append(e); return e;
+    return two(pb, (k) => { const c = k === 1 ? p.a : p.b; return `<defs><radialGradient id="po${i}${k}" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c}" stop-opacity="${p.o}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs><ellipse cx="${p.cx}" cy="${p.cy}" rx="${p.rx}" ry="${p.ry}" fill="url(#po${i}${k})"/>`; });
   });
-  els.shafts = L.shafts.map((t, i) => {
-    const e = at(svg(t.box, `<defs><linearGradient id="sh${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.c}" stop-opacity="${t.o * 0.3}"/><stop offset="0.2" stop-color="${t.c}" stop-opacity="${t.o}"/><stop offset="1" stop-color="${t.c}" stop-opacity="0"/></linearGradient></defs>` + t.beams.map((d) => `<path d="${d}" fill="url(#sh${i})"/>`).join(''), [t.box[2] * s, t.box[3] * s]), t.box, LV, s);
-    e.classList.add('anim'); light.append(e); return e;
-  });
+  els.shafts = L.shafts.map((t, i) => two(t.box, (k) => {
+    const [x, y, w, h] = t.box, id = `sh${i}${k}`;
+    return `<defs><linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${t.top}" x2="0" y2="${t.floor}"><stop offset="0" stop-color="#fff" stop-opacity="0.3"/><stop offset="0.2" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      `<mask id="${id}m" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#${id}f)"/></mask>` +
+      t.segs.map(([x1, y1, x2, y2], j) => `<linearGradient id="${id}_${j}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">` + t.bands.map((b) => `<stop offset="${b[0]}" stop-color="${b[k]}"/>`).join('') + '</linearGradient>').join('') +
+      `</defs><g mask="url(#${id}m)">` + t.paths.map(([j, d, o]) => `<path d="${d}" fill="url(#${id}_${j})" opacity="${o}"/>`).join('') + '</g>';
+  }));
   stage.append(light);
 
   // the frosted frame, with dark openings
@@ -129,7 +138,7 @@ function build(D) {
   return els;
 }
 
-const settle = 'cubic-bezier(0.3, 1.25, 0.55, 1)';
+const settle = 'cubic-bezier(0.2, 1.3, 0.35, 1)';
 const sine = 'cubic-bezier(0.37, 0, 0.63, 1)';
 let E;
 function stop() {
@@ -149,7 +158,7 @@ function play(calm) {
     const [dx, dy, turn, from] = calm ? [0, 0, 0, 1] : g.from;
     go(E.chunks[i], [
       { opacity: 0, transform: `translate(${dx * s}px, ${dy * s}px) rotate(${turn}deg) scale(${from})` },
-      { opacity: 1, offset: 0.2 },
+      { opacity: 1, offset: 0.25 },
       { opacity: 1, transform: 'none' },
     ], { duration: calm ? 450 : T.flightMs, delay: calm ? g.t * 0.6 : g.t, easing: calm ? 'linear' : settle });
   });
@@ -173,6 +182,14 @@ function light(calm, quick) {
   }
   W.light.shafts.forEach((t, i) => go(E.shafts[i], [{ opacity: t.low, transform: `translateX(${-t.drift * 256 / 320}px)` }, { opacity: 1, transform: `translateX(${t.drift * 256 / 320}px)` }], { duration: t.period / 2, delay: t.delay, iterations: Infinity, direction: 'alternate', easing: sine, fill: 'both' }));
   W.light.pools.forEach((p, i) => go(E.pools[i], [{ opacity: 0.55, transform: 'scale(0.94)' }, { opacity: 1, transform: 'scale(1.05)' }], { duration: p.period / 2, delay: p.delay, iterations: Infinity, direction: 'alternate', easing: sine }));
+  // the colours drift slowly part of the way to the next colour in the glass, and back
+  const H = W.light.hueShift;
+  const drift = (e, [period, delay]) => {
+    go(e.layers[0], [{ opacity: 1 }, { opacity: 1 - H }], { duration: period / 2, delay, iterations: Infinity, direction: 'alternate', easing: sine });
+    go(e.layers[1], [{ opacity: 0 }, { opacity: H }], { duration: period / 2, delay, iterations: Infinity, direction: 'alternate', easing: sine });
+  };
+  W.light.shafts.forEach((t, i) => drift(E.shafts[i], t.hue));
+  W.light.pools.forEach((p, i) => drift(E.pools[i], W.light.shafts[p.shaft].hue));
   go(E.sheen, [{ opacity: 0.15 }, { opacity: 0.7 }], { duration: 2600, iterations: Infinity, direction: 'alternate', easing: sine });
   W.light.glints.forEach(([, , , delay, period], i) => {
     const total = 1100 + period;

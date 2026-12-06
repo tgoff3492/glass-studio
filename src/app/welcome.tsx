@@ -17,8 +17,8 @@ import { space, type } from '@/theme/theme';
 // from the sill up, the way a glazier builds one: grounds and borders a few pieces at a
 // time, each scene as a panel, its figures after it, then the rose from its centre out.
 // The lead and iron close around it, sunlight sweeps across, and colored light falls
-// through onto the screen and keeps shimmering. Tap anywhere to skip. Replay it from
-// Settings. When and where each piece flies from is set in domain/chartresWindow.
+// through onto the screen in the colors of the glass, shimmering and shifting. Tap anywhere to skip. Replay it from
+// Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
 
 const NIGHT = '#18203A';
 const native = Platform.OS !== 'web';
@@ -94,9 +94,10 @@ export default function WelcomeScreen() {
     if (calm === null || skipped.current) return;
     let cancelled = false;
     const show = Animated.timing(frame, { toValue: 1, duration: TIMING.frameMs, easing: Easing.out(Easing.quad), useNativeDriver: native });
-    // Every piece sets off at its own moment and settles with a little give, like glass
-    // pressed into the lead. Calm: each simply fades in, a little quicker.
-    const settle = Easing.bezier(0.3, 1.25, 0.55, 1);
+    // Every piece snaps straight into its place at its own moment, quick and clean, then
+    // settles with the smallest give, like glass pressed into the lead. Calm: each simply
+    // fades in, a little quicker.
+    const settle = Easing.bezier(0.2, 1.3, 0.35, 1);
     const pieces = GROUPS.map((g, i) =>
       Animated.sequence([
         Animated.delay(calm ? g.t * 0.6 : g.t),
@@ -183,7 +184,7 @@ export default function WelcomeScreen() {
                 top: (y - VIEWBOX[1]) * scale,
                 width: w * scale,
                 height: h * scale,
-                opacity: v.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
+                opacity: v.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, 1, 1] }),
                 transform: [
                   { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [dx * scale, 0] }) },
                   { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [dy * scale, 0] }) },

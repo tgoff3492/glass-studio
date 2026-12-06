@@ -8,6 +8,7 @@ import Svg, {
   G,
   Image,
   LinearGradient,
+  Mask,
   Path,
   Pattern,
   RadialGradient,
@@ -15,7 +16,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 
-import { FRAME, GRADIENTS, LIGHT, LIGHT_VIEWBOX, VIEWBOX, type GlassGroup } from '@/domain/chartresWindow';
+import { FRAME, GRADIENTS, HUE_SHIFT, LIGHT, LIGHT_VIEWBOX, VIEWBOX, type GlassGroup, type Pool, type Shaft } from '@/domain/chartresWindow';
 import { FROST_PNG } from '@/domain/frostTexture';
 
 // The parts of the Chartres window on the welcome screen, each its own drawing so the
@@ -211,24 +212,90 @@ const breathe = (v: Animated.Value, period: number, delay: number) =>
     ),
   ]);
 
+/** A shaft of light colored across its width by the glass it came through, blending from
+ *  band to band, and fading as it falls. `pick` chooses the glass's own colors (1) or the
+ *  colors they drift toward (2). */
+const ShaftGlow = memo(function ShaftGlow({ id, shaft, pick }: { id: string; shaft: Shaft; pick: 1 | 2 }) {
+  const [x, y, w, h] = shaft.box;
+  return (
+    <Svg width="100%" height="100%" viewBox={box(shaft.box)}>
+      <Defs>
+        <LinearGradient id={`${id}f`} gradientUnits="userSpaceOnUse" x1={0} y1={shaft.top} x2={0} y2={shaft.floor}>
+          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.3" />
+          <Stop offset="0.2" stopColor="#FFFFFF" stopOpacity="1" />
+          <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+        </LinearGradient>
+        <Mask id={`${id}m`} maskUnits="userSpaceOnUse" x={x} y={y} width={w} height={h}>
+          <Rect x={x} y={y} width={w} height={h} fill={`url(#${id}f)`} />
+        </Mask>
+        {shaft.segs.map(([x1, y1, x2, y2], j) => (
+          <LinearGradient key={j} id={`${id}${j}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+            {shaft.bands.map((band) => (
+              <Stop key={band[0]} offset={band[0]} stopColor={band[pick]} />
+            ))}
+          </LinearGradient>
+        ))}
+      </Defs>
+      <G mask={`url(#${id}m)`}>
+        {shaft.paths.map(([j, d, o]) => (
+          <Path key={d} d={d} fill={`url(#${id}${j})`} opacity={o} />
+        ))}
+      </G>
+    </Svg>
+  );
+});
+
+/** A soft pool of one color where a shaft lands. */
+const PoolGlow = memo(function PoolGlow({ id, pool, color }: { id: string; pool: Pool; color: string }) {
+  const pb = [pool.cx - pool.rx, pool.cy - pool.ry, pool.rx * 2, pool.ry * 2];
+  return (
+    <Svg width="100%" height="100%" viewBox={box(pb)}>
+      <Defs>
+        <RadialGradient id={id} cx="0.5" cy="0.5" r="0.5">
+          <Stop offset="0" stopColor={color} stopOpacity={pool.o} />
+          <Stop offset="1" stopColor={color} stopOpacity="0" />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx={pool.cx} cy={pool.cy} rx={pool.rx} ry={pool.ry} fill={`url(#${id})`} />
+    </Svg>
+  );
+});
+
+/** The same drawing twice, one in its own colors and one in the colors it drifts toward,
+ *  cross-faded by `hue` (0 own colors, 1 as far as HUE_SHIFT goes). Fading two still
+ *  layers is all the phone does; the colors are never redrawn. */
+function TwoColors({ hue, first, second }: { hue: Animated.Value; first: React.ReactNode; second: React.ReactNode }) {
+  return (
+    <>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: hue.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - HUE_SHIFT] }) }]}>{first}</Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: hue.interpolate({ inputRange: [0, 1], outputRange: [0, HUE_SHIFT] }) }]}>{second}</Animated.View>
+    </>
+  );
+}
+
 /**
  * Colored light falling from the window onto the screen below it: a soft bloom, a shaft
- * from each lancet and the rose, and pools of color where they land. `glow` fades it in.
- * Once `shimmer` is on, each shaft and pool breathes on its own slow beat and sways a
- * little, so together the light shimmers. Each part is its own small layer so the phone
- * only moves and fades them, never redraws them.
+ * from each lancet and the rose, and pools of color where they land. Each shaft is colored
+ * across its width by the glass it came through, blending band to band, so the light looks
+ * poured through the window rather than laid over it. `glow` fades it in. Once `shimmer`
+ * is on, each shaft and pool breathes on its own slow beat and sways a little, and its
+ * colors drift slowly part of the way to the next color in its glass and back, so the
+ * light shimmers and shifts like sun through stained glass. Each part is its own small
+ * layer so the phone only moves and fades them, never redraws them.
  */
 export function FallingLight({ windowWidth, glow, shimmer }: { windowWidth: number; glow: Animated.Value; shimmer: boolean }) {
   const layout = lightLayout(windowWidth);
   const scale = layout.width / LIGHT_VIEWBOX[2];
   const [beats] = useState(() => ({
     shafts: LIGHT.shafts.map(() => new Animated.Value(0.5)),
+    hues: LIGHT.shafts.map(() => new Animated.Value(0)),
     pools: LIGHT.pools.map(() => new Animated.Value(0.5)),
   }));
   useEffect(() => {
     if (!shimmer) return;
     const loops = Animated.parallel([
       ...LIGHT.shafts.map((s, i) => breathe(beats.shafts[i], s.period, s.delay)),
+      ...LIGHT.shafts.map((s, i) => breathe(beats.hues[i], s.hue[0], s.hue[1])),
       ...LIGHT.pools.map((p, i) => breathe(beats.pools[i], p.period, p.delay)),
     ]);
     loops.start();
@@ -265,15 +332,11 @@ export function FallingLight({ windowWidth, glow, shimmer }: { windowWidth: numb
               },
             ]}
           >
-            <Svg width="100%" height="100%" viewBox={box(pb)}>
-              <Defs>
-                <RadialGradient id={`cw-pool${i}`} cx="0.5" cy="0.5" r="0.5">
-                  <Stop offset="0" stopColor={p.c} stopOpacity={p.o} />
-                  <Stop offset="1" stopColor={p.c} stopOpacity="0" />
-                </RadialGradient>
-              </Defs>
-              <Ellipse cx={p.cx} cy={p.cy} rx={p.rx} ry={p.ry} fill={`url(#cw-pool${i})`} />
-            </Svg>
+            <TwoColors
+              hue={beats.hues[p.shaft]}
+              first={<PoolGlow id={`cw-pool${i}a`} pool={p} color={p.a} />}
+              second={<PoolGlow id={`cw-pool${i}b`} pool={p} color={p.b} />}
+            />
           </Animated.View>
         );
       })}
@@ -290,18 +353,11 @@ export function FallingLight({ windowWidth, glow, shimmer }: { windowWidth: numb
               },
             ]}
           >
-            <Svg width="100%" height="100%" viewBox={box(s.box)}>
-              <Defs>
-                <LinearGradient id={`cw-shaft${i}`} x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor={s.c} stopOpacity={s.o * 0.3} />
-                  <Stop offset="0.2" stopColor={s.c} stopOpacity={s.o} />
-                  <Stop offset="1" stopColor={s.c} stopOpacity="0" />
-                </LinearGradient>
-              </Defs>
-              {s.beams.map((d) => (
-                <Path key={d} d={d} fill={`url(#cw-shaft${i})`} />
-              ))}
-            </Svg>
+            <TwoColors
+              hue={beats.hues[i]}
+              first={<ShaftGlow id={`cw-s${i}a`} shaft={s} pick={1} />}
+              second={<ShaftGlow id={`cw-s${i}b`} shaft={s} pick={2} />}
+            />
           </Animated.View>
         );
       })}

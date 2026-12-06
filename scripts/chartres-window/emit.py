@@ -113,7 +113,7 @@ for g in D['groups']:
         })
 
 # ---- choreography ----------------------------------------------------------------------
-FLIGHT_MS = 900          # each chunk's flight, start to settled
+FLIGHT_MS = 520          # each chunk's snap into place, start to settled
 FRAME_MS = 600           # the frosted frame fading in first
 ROSE = (0, -160)
 def arrival(c):
@@ -134,16 +134,14 @@ def arrival(c):
 MID = (0, -20)
 for c in chunks:
     c['t'] = round(arrival(c))
+    # Each piece snaps straight into its place: it appears a hair outside its spot and a
+    # touch large, drops in, and settles. No long flight, no spin.
     ox, oy = c['cx'] - MID[0], c['cy'] - MID[1]
     ln = math.hypot(ox, oy) or 1
     ux, uy = (ox / ln, oy / ln)
-    if c['ring'] == 0 and not c['group'].startswith('R-'):
-        ux, uy = ux * 0.5, uy * 0.5 + 0.7    # grounds rise mostly from below
-        n = math.hypot(ux, uy); ux, uy = ux / n, uy / n
-    far = rnd.uniform(150, 260) + ln * 0.35
-    side = rnd.uniform(-60, 60)
-    turn = rnd.uniform(-1, 1) * (22 if c['ring'] == 0 else 55)
-    c['from'] = [round(ux * far - uy * side), round(uy * far + ux * side), round(turn), 0.62]
+    far = rnd.uniform(5, 9)
+    turn = rnd.uniform(-1, 1) * (1.5 if c['ring'] == 0 else 4)
+    c['from'] = [round(ux * far, 1), round(uy * far, 1), round(turn, 1), 1.12]
 chunks.sort(key=lambda c: c['t'])    # also the drawing order: later arrivals lie on top
 # Keep the original layering where it matters: grounds under scenes under figures.
 chunks.sort(key=lambda c: {0: 0, 3: 1, 1: 2, 2: 3}[c['ring']])
@@ -152,16 +150,17 @@ ASSEMBLED_MS = max(c['t'] for c in chunks) + FLIGHT_MS
 # ---- the light, and how it shimmers ----------------------------------------------------
 lr = random.Random(77)
 shafts = []
-for i in range(0, len(L['shafts']), 3):
-    beams = L['shafts'][i:i + 3]
-    pts = [p for b in beams for sub in [[(float(a), float(b_)) for a, b_ in re.findall(r'(-?[\d.]+) (-?[\d.]+)', b['d'])]] for p in sub]
+for sh in L['shafts']:
+    pts = [(float(a), float(b)) for p in sh['paths'] for a, b in re.findall(r'(-?[\d.]+) (-?[\d.]+)', p[1])]
     x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
     y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
-    shafts.append({'beams': [b['d'] for b in beams], 'c': beams[0]['c'], 'o': beams[0]['o'],
+    shafts.append({'top': sh['top'], 'floor': sh['floor'], 'bands': sh['bands'], 'segs': sh['segs'], 'paths': sh['paths'],
                    'box': [math.floor(x0), math.floor(y0), math.ceil(x1 - x0) + 1, math.ceil(y1 - y0) + 1],
                    # each shaft breathes on its own slow beat, so together they shimmer
                    'period': lr.randrange(2600, 4600, 100), 'delay': lr.randrange(0, 2000, 100),
-                   'low': round(lr.uniform(0.45, 0.65), 2), 'drift': round(lr.uniform(3, 8), 1)})
+                   'low': round(lr.uniform(0.45, 0.65), 2), 'drift': round(lr.uniform(3, 8), 1),
+                   # and its colour drifts, slower still, part way to its second colour
+                   'hue': [lr.randrange(6000, 9000, 250), lr.randrange(0, 3000, 250)]})
 pools = [dict(p, period=lr.randrange(3400, 5600, 100), delay=lr.randrange(0, 2400, 100)) for p in L['pools']]
 BLOOM = {'cx': 0, 'cy': -20, 'rx': 270, 'ry': 340}
 
@@ -180,6 +179,7 @@ for x, y in cand:
     if len(glints) == 16:
         break
 
+HUE_SHIFT = 0.45   # how far toward its second colour the light drifts at most
 light = {'bloom': BLOOM, 'shafts': shafts, 'pools': pools, 'glints': glints}
 timing = {'frameMs': FRAME_MS, 'flightMs': FLIGHT_MS, 'assembledMs': ASSEMBLED_MS}
 frame_rr = random.Random(3)
@@ -206,7 +206,7 @@ export const VIEWBOX = {j(D['vb'])} as const;
 /** The light that falls through the window, in the same units: wider and much taller than it. */
 export const LIGHT_VIEWBOX = [-480, -272, 960, 1040] as const;
 
-/** How the window comes together: the frame fades in, then each piece flies for flightMs; all are set by assembledMs. */
+/** How the window comes together: the frame fades in, then each piece snaps into place over flightMs; all are set by assembledMs. */
 export const TIMING = {j(timing)} as const;
 
 /** Radial gradient for each cut of glass: centre x, centre y, then lit, base and dark colours. */
@@ -250,23 +250,39 @@ export const FRAME = {j(frame)} as {{
 }};
 
 export type Shaft = {{
-  /** Three beams, wide to narrow, so the shaft's edges are soft. */
-  beams: string[];
-  c: string;
-  o: number;
+  /** Where it starts (behind the window) and fades out, in y. */
+  top: number;
+  floor: number;
+  /** Its colours across its width, left to right: where (0 to 1), the colour, and the
+   *  colour it drifts toward. Each is the glass that part of the shaft passes through. */
+  bands: [number, string, string][];
+  /** The shaft cut into segments down its length, so the colours follow the rays as it
+   *  widens: for each, its gradient's line across the shaft (x1, y1, x2, y2), square to
+   *  the middle ray. */
+  segs: [number, number, number, number][];
+  /** Its shapes, three layers wide to narrow for soft edges: segment, path, opacity. */
+  paths: [number, string, number][];
   box: [number, number, number, number];
   /** One slow breath, ms; when it starts; how dim it gets (of full); how far it sways sideways. */
   period: number;
   delay: number;
   low: number;
   drift: number;
+  /** The slower drift of its colour: period and start, ms. */
+  hue: [number, number];
 }};
+
+/** A pool of light where a shaft lands, in the colours of the ribbons above it. */
+export type Pool = {{ shaft: number; cx: number; cy: number; rx: number; ry: number; a: string; b: string; o: number; period: number; delay: number }};
+
+/** How far toward its second colour the light drifts at most. Kept slight. */
+export const HUE_SHIFT = {HUE_SHIFT};
 
 /** Colored light falling from the window, in LIGHT_VIEWBOX units, and how it shimmers. */
 export const LIGHT = {j(light)} as {{
   bloom: {{ cx: number; cy: number; rx: number; ry: number }};
   shafts: Shaft[];
-  pools: {{ cx: number; cy: number; rx: number; ry: number; c: string; o: number; period: number; delay: number }}[];
+  pools: Pool[];
   /** Sparks of sun in the glass: x, y, size, delay, period. */
   glints: [number, number, number, number, number][];
 }};
@@ -277,7 +293,7 @@ open(os.path.join(OUT, 'frostTexture.ts'), 'w').write(
     "// GENERATED by scripts/chartres-window/emit.py from frost.png: the grain of frosted glass,\n"
     "// a tile that repeats without seams. Inline so it draws the same on phones and the web.\n"
     f"export const FROST_PNG = 'data:image/png;base64,{frost}';\n")
-json.dump({'vb': D['vb'], 'timing': timing, 'grads': grads, 'groups': chunks, 'frame': frame, 'light': light,
+json.dump({'vb': D['vb'], 'timing': timing, 'grads': grads, 'groups': chunks, 'frame': frame, 'light': dict(light, hueShift=HUE_SHIFT),
            'frost': 'data:image/png;base64,' + frost},
           open(os.path.join(HERE, 'welcome.json'), 'w'), separators=(',', ':'))
 print(len(chunks), 'chunks', len(glints), 'glints', 'assembled at', ASSEMBLED_MS, 'ms', len(ts), 'bytes')

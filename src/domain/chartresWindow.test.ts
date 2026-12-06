@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { FRAME, GRADIENTS, GROUPS, LIGHT, TIMING, VIEWBOX } from './chartresWindow.ts';
+import { FRAME, GRADIENTS, GROUPS, HUE_SHIFT, LIGHT, TIMING, VIEWBOX } from './chartresWindow.ts';
 import { FROST_PNG } from './frostTexture.ts';
 
 test('every piece of glass has a color to draw with', () => {
@@ -37,6 +37,8 @@ test('the window comes together piece by piece and is whole by the time the lead
   for (const g of GROUPS) {
     assert.ok(g.t >= 0 && g.t + TIMING.flightMs <= TIMING.assembledMs, `${g.id} lands late`);
     assert.equal(g.from.length, 4);
+    // snaps straight in: starts a hair from its place, no spin
+    assert.ok(Math.hypot(g.from[0], g.from[1]) <= 10 && Math.abs(g.from[2]) <= 5, `${g.id} flies too far`);
   }
   // From the sill up: the lowest panels set off before the lancets' tips.
   const lancet = GROUPS.filter((g) => !g.id.startsWith('R-'));
@@ -47,9 +49,17 @@ test('the window comes together piece by piece and is whole by the time the lead
 
 test('the light has shafts that breathe on their own beats, and sparks to twinkle', () => {
   for (const s of LIGHT.shafts) {
-    assert.equal(s.beams.length, 3);
+    assert.ok(s.bands.length >= 5, 'each shaft is several bands of color');
+    assert.ok(s.paths.every(([j]) => s.segs[j]), 'every shape has its segment');
     assert.ok(s.period >= 2000 && s.low > 0 && s.low < 1);
+    assert.ok(s.hue[0] > s.period, 'the color drifts slower than the light breathes');
   }
+  // the light is the window's colors, not one tint, and it shifts toward others
+  const colors = new Set(LIGHT.shafts.flatMap((s) => s.bands.map((b) => b[1])));
+  assert.ok(colors.size >= 3);
+  assert.ok(LIGHT.shafts.some((s) => s.bands.some((b) => b[1] !== b[2])));
+  assert.ok(HUE_SHIFT > 0 && HUE_SHIFT < 1);
+  for (const p of LIGHT.pools) assert.ok(LIGHT.shafts[p.shaft], 'every pool lies under a shaft');
   assert.ok(new Set(LIGHT.shafts.map((s) => s.period)).size > 1);
   assert.ok(LIGHT.glints.length >= 8);
 });

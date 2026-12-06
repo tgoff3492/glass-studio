@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Tabs, router, usePathname } from 'expo-router';
+import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,8 @@ import { countLowGlass } from '@/db/glassRepo';
 import { SETTING, countEverything, getSetting, setSetting } from '@/db/settingsRepo';
 import { countOpenShopping } from '@/db/shoppingRepo';
 import { snapshotDatabase } from '@/db/snapshot';
+import { welcomeIsDue } from '@/domain/welcome';
+import { logError } from '@/lib/errorLog';
 import { startSync } from '@/lib/sync/manager';
 import { countLowSupplies } from '@/db/suppliesRepo';
 import { onShoppingChanged } from '@/lib/shoppingCount';
@@ -26,7 +28,12 @@ export default function TabLayout() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const toBuy = useToBuyCount();
+  const welcome = useWelcomeDue();
   useOnLaunch();
+  // Wait for the answer before drawing the tabs, so the welcome comes first instead of
+  // flashing the inventory and then jumping.
+  if (welcome === null) return null;
+  if (welcome) return <Redirect href="/welcome" />;
   return (
     <Tabs
       screenOptions={{
@@ -86,22 +93,40 @@ function useToBuyCount(): number {
 
 const WEEK = 7 * 86_400_000;
 
-/** Once per launch: show the welcome the first time, and keep a weekly copy of the records. */
+/**
+ * Whether to play the welcome. Checked on its own and shown with a redirect: it used to be
+ * a push buried in the launch tasks after sync started, where any error along the way was
+ * silently swallowed and the welcome never came. Null while checking.
+ */
+function useWelcomeDue(): boolean | null {
+  const db = useSQLiteContext();
+  const [due, setDue] = useState<boolean | null>(null);
+  useEffect(() => {
+    getSetting(db, SETTING.welcomeVersion)
+      .then((v) => setDue(welcomeIsDue(v)))
+      .catch((e) => {
+        logError(e, 'welcome check');
+        setDue(false);
+      });
+  }, [db]);
+  return due;
+}
+
+/** Once per launch: start syncing, and keep a weekly copy of the records. */
 function useOnLaunch() {
   const db = useSQLiteContext();
   useEffect(() => {
-    startSync(db);
+    try {
+      startSync(db);
+    } catch (e) {
+      logError(e, 'sync start');
+    }
     (async () => {
-      const [seen, lastSnapshot, counts] = await Promise.all([
-        getSetting(db, SETTING.welcomeSeen),
-        getSetting(db, SETTING.lastSnapshotAt),
-        countEverything(db),
-      ]);
-      if (!seen) router.push('/welcome');
+      const [lastSnapshot, counts] = await Promise.all([getSetting(db, SETTING.lastSnapshotAt), countEverything(db)]);
       const due = !lastSnapshot || Date.now() - new Date(lastSnapshot).getTime() > WEEK;
       if (due && counts.glass + counts.supplies + counts.projects > 0 && (await snapshotDatabase(db, 'weekly'))) {
         await setSetting(db, SETTING.lastSnapshotAt, new Date().toISOString());
       }
-    })().catch(() => {});
+    })().catch((e) => logError(e, 'weekly copy'));
   }, [db]);
 }

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { SETTING, setSetting } from '@/db/settingsRepo';
+import { WELCOME_VERSION } from '@/domain/welcome';
 import { LEAD, WINDOW_RADIUS, roseWindowPieces, type Piece } from '@/domain/roseWindow';
 import { space, type } from '@/theme/theme';
 
@@ -24,7 +25,11 @@ export default function WelcomeScreen() {
   const { width, height } = useWindowDimensions();
   const size = Math.min(width * 0.78, height * 0.42, 400);
   const pieces = useMemo(() => roseWindowPieces(), []);
-  const flights = useMemo(() => planFlights(pieces, size), [pieces, size]);
+  // With Reduce Motion on, the pieces fade into place instead of flying in, so the welcome
+  // still plays. It used to skip straight to the finished window, which looked like nothing
+  // happened.
+  const [calm, setCalm] = useState<boolean | null>(null);
+  const flights = useMemo(() => planFlights(pieces, size, calm === true), [pieces, size, calm]);
 
   // Animated values are made once and kept; React never needs to re-render for them.
   const [{ progress, lead, sweep, glow, words }] = useState(() => ({
@@ -37,8 +42,10 @@ export default function WelcomeScreen() {
   const [done, setDone] = useState(false);
   const [showSkip, setShowSkip] = useState(true);
   const running = useRef<Animated.CompositeAnimation | null>(null);
+  const skipped = useRef(false);
 
   const showEnd = () => {
+    skipped.current = true;
     running.current?.stop();
     progress.forEach((p) => p.setValue(1));
     lead.setValue(1);
@@ -55,46 +62,57 @@ export default function WelcomeScreen() {
     let cancelled = false;
     AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
-      .then((reduce) => {
-        if (cancelled) return;
-        if (reduce) return showEnd();
+      .then((reduce) => !cancelled && setCalm(reduce));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-        const fly = Animated.stagger(
+  useEffect(() => {
+    if (calm === null || skipped.current) return;
+    let cancelled = false;
+    const fly = calm
+      ? Animated.stagger(
+          30,
+          flights.order.map((i) => Animated.timing(progress[i], { toValue: 1, duration: 500, useNativeDriver: native })),
+        )
+      : Animated.stagger(
           55,
           flights.order.map((i) => Animated.spring(progress[i], { toValue: 1, damping: 13, stiffness: 80, mass: 0.9, useNativeDriver: native })),
         );
-        const close = Animated.timing(lead, { toValue: 1, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: native });
-        const light = Animated.parallel([
-          Animated.timing(sweep, { toValue: 1, duration: 1500, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }),
-          Animated.timing(glow, { toValue: 1, duration: 1800, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
-        ]);
-        const text = Animated.stagger(
-          380,
-          words.map((w) => Animated.timing(w, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: native })),
-        );
+    const close = Animated.timing(lead, { toValue: 1, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: native });
+    const light = Animated.parallel([
+      // No moving beam when she's asked for less motion.
+      Animated.timing(sweep, { toValue: calm ? 0 : 1, duration: calm ? 0 : 1500, easing: Easing.inOut(Easing.cubic), useNativeDriver: native }),
+      Animated.timing(glow, { toValue: 1, duration: 1800, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+    ]);
+    const text = Animated.stagger(
+      380,
+      words.map((w) => Animated.timing(w, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: native })),
+    );
 
-        running.current = Animated.sequence([Animated.delay(350), fly, Animated.delay(150), close]);
-        running.current.start(({ finished }) => {
-          if (!finished || cancelled) return;
-          setShowSkip(false);
-          tap('soft');
-          running.current = Animated.sequence([light, text]);
-          running.current.start(({ finished: f }) => {
-            if (f && !cancelled) setDone(true);
-          });
-          setTimeout(() => !cancelled && tap('success'), 700);
-        });
+    running.current = Animated.sequence([Animated.delay(350), fly, Animated.delay(150), close]);
+    running.current.start(({ finished }) => {
+      if (!finished || cancelled) return;
+      setShowSkip(false);
+      tap('soft');
+      running.current = Animated.sequence([light, text]);
+      running.current.start(({ finished: f }) => {
+        if (f && !cancelled) setDone(true);
       });
+      setTimeout(() => !cancelled && tap('success'), 700);
+    });
     return () => {
       cancelled = true;
       running.current?.stop();
     };
-    // Plays once when the screen opens.
+    // Plays once, as soon as we know whether to fly or fade.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [calm]);
 
   const begin = async () => {
     await setSetting(db, SETTING.welcomeSeen, new Date().toISOString()).catch(() => {});
+    await setSetting(db, SETTING.welcomeVersion, WELCOME_VERSION).catch(() => {});
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -116,7 +134,7 @@ export default function WelcomeScreen() {
         <Animated.View
           style={[
             StyleSheet.absoluteFill,
-            { opacity: glow, transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] },
+            { opacity: glow, transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 0.7, 1] }) }] },
           ]}
         >
           <Svg width="100%" height="100%" viewBox="-150 -150 300 300">
@@ -152,7 +170,7 @@ export default function WelcomeScreen() {
                       { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [f.dx, 0] }) },
                       { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [f.dy, 0] }) },
                       { rotate: v.interpolate({ inputRange: [0, 1], outputRange: [`${f.turn}deg`, '0deg'] }) },
-                      { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) },
+                      { scale: v.interpolate({ inputRange: [0, 1], outputRange: [calm ? 1 : 0.55, 1] }) },
                     ],
                   },
                 ]}
@@ -223,9 +241,10 @@ export default function WelcomeScreen() {
 }
 
 /** Where each piece starts, and the order they arrive in: center, petals, then the outer ring clockwise. */
-function planFlights(pieces: Piece[], size: number) {
+function planFlights(pieces: Piece[], size: number, still = false) {
   const rand = seeded(1952);
   const paths = pieces.map((p) => {
+    if (still) return { dx: 0, dy: 0, turn: 0 };
     const len = Math.hypot(p.cx, p.cy) || 1;
     const [ux, uy] = p.ring === 0 ? [0, 1] : [p.cx / len, p.cy / len];
     const far = size * (0.75 + rand() * 0.55);

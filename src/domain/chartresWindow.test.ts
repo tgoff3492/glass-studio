@@ -52,6 +52,7 @@ test('the light has shafts that breathe on their own beats, and sparks to twinkl
     assert.ok(s.bands.length >= 5, 'each shaft is several bands of color');
     assert.ok(s.paths.every(([j]) => s.segs[j]), 'every shape has its segment');
     assert.ok(s.period >= 2000 && s.low > 0 && s.low < 1);
+    assert.ok(s.phase >= 0 && s.phase <= 1);
     assert.ok(s.hue[0] > s.period, 'the color drifts slower than the light breathes');
   }
   // the light is the window's colors, not one tint, and it shifts toward others
@@ -62,4 +63,6 @@ test('the light has shafts that breathe on their own beats, and sparks to twinkl
   for (const p of LIGHT.pools) assert.ok(LIGHT.shafts[p.shaft], 'every pool lies under a shaft');
   assert.ok(new Set(LIGHT.shafts.map((s) => s.period)).size > 1);
   assert.ok(LIGHT.glints.length >= 8);
+  // it all starts together: the first sparks come within a second or so of the light
+  assert.ok(LIGHT.glints.every((g) => g[3] <= 1200));
 });

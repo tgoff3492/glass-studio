@@ -163,9 +163,9 @@ function play(calm) {
     ], { duration: calm ? 450 : T.flightMs, delay: calm ? g.t * 0.6 : g.t, easing: calm ? 'linear' : settle });
   });
   const whole = calm ? Math.max(...W.groups.map((g) => g.t * 0.6)) + 450 : T.assembledMs;
+  // the moment it's whole, it all happens at once: lead, colour, sweep and shimmer
   go(E.lead, [{ opacity: 0 }, { opacity: 1 }], { duration: 450, delay: whole, easing: 'ease-out' });
-  const lit = whole + 450;
-  timers.push(setTimeout(() => light(calm), lit));
+  timers.push(setTimeout(() => light(calm), whole));
 }
 function light(calm, quick) {
   skip.style.display = 'none';
@@ -180,11 +180,12 @@ function light(calm, quick) {
     W.light.shafts.forEach((t, i) => (E.shafts[i].style.opacity = (t.low + 1) / 2));
     return;
   }
-  W.light.shafts.forEach((t, i) => go(E.shafts[i], [{ opacity: t.low, transform: `translateX(${-t.drift * 256 / 320}px)` }, { opacity: 1, transform: `translateX(${t.drift * 256 / 320}px)` }], { duration: t.period / 2, delay: t.delay, iterations: Infinity, direction: 'alternate', easing: sine, fill: 'both' }));
-  W.light.pools.forEach((p, i) => go(E.pools[i], [{ opacity: 0.55, transform: 'scale(0.94)' }, { opacity: 1, transform: 'scale(1.05)' }], { duration: p.period / 2, delay: p.delay, iterations: Infinity, direction: 'alternate', easing: sine }));
+  W.light.shafts.forEach((t, i) => go(E.shafts[i], [{ opacity: t.low, transform: `translateX(${-t.drift * 256 / 320}px)` }, { opacity: 1, transform: `translateX(${t.drift * 256 / 320}px)` }], { duration: t.period / 2, delay: -t.phase * t.period / 2, iterations: Infinity, direction: 'alternate', easing: sine, fill: 'both' }));
+  W.light.pools.forEach((p, i) => go(E.pools[i], [{ opacity: 0.55, transform: 'scale(0.94)' }, { opacity: 1, transform: 'scale(1.05)' }], { duration: p.period / 2, delay: -p.phase * p.period / 2, iterations: Infinity, direction: 'alternate', easing: sine }));
   // the colours drift slowly part of the way to the next colour in the glass, and back
   const H = W.light.hueShift;
-  const drift = (e, [period, delay]) => {
+  const drift = (e, [period, phase]) => {
+    const delay = -phase * period / 2;
     go(e.layers[0], [{ opacity: 1 }, { opacity: 1 - H }], { duration: period / 2, delay, iterations: Infinity, direction: 'alternate', easing: sine });
     go(e.layers[1], [{ opacity: 0 }, { opacity: H }], { duration: period / 2, delay, iterations: Infinity, direction: 'alternate', easing: sine });
   };

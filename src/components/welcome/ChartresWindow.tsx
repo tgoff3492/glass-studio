@@ -201,16 +201,15 @@ function place(b: readonly number[], origin: readonly number[], scale: number) {
   return { position: 'absolute' as const, left: (b[0] - origin[0]) * scale, top: (b[1] - origin[1]) * scale, width: b[2] * scale, height: b[3] * scale };
 }
 
-const breathe = (v: Animated.Value, period: number, delay: number) =>
-  Animated.sequence([
-    Animated.delay(delay),
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(v, { toValue: 1, duration: period / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: native, isInteraction: false }),
-        Animated.timing(v, { toValue: 0, duration: period / 2, easing: Easing.inOut(Easing.sin), useNativeDriver: native, isInteraction: false }),
-      ]),
-    ),
-  ]);
+/** A slow breath from 0 to 1 and back, forever, starting `phase` of the way up its rise
+ *  so that many of them can start together and still move out of step. */
+const breathe = (v: Animated.Value, period: number, phase: number) => {
+  const half = period / 2;
+  const step = (to: number, duration: number) =>
+    Animated.timing(v, { toValue: to, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: native, isInteraction: false });
+  v.setValue(phase);
+  return Animated.sequence([step(1, (1 - phase) * half), Animated.loop(Animated.sequence([step(0, half), step(1, half)]))]);
+};
 
 /** A shaft of light colored across its width by the glass it came through, blending from
  *  band to band, and fading as it falls. `pick` chooses the glass's own colors (1) or the
@@ -287,16 +286,16 @@ export function FallingLight({ windowWidth, glow, shimmer }: { windowWidth: numb
   const layout = lightLayout(windowWidth);
   const scale = layout.width / LIGHT_VIEWBOX[2];
   const [beats] = useState(() => ({
-    shafts: LIGHT.shafts.map(() => new Animated.Value(0.5)),
-    hues: LIGHT.shafts.map(() => new Animated.Value(0)),
-    pools: LIGHT.pools.map(() => new Animated.Value(0.5)),
+    shafts: LIGHT.shafts.map((s) => new Animated.Value(s.phase)),
+    hues: LIGHT.shafts.map((s) => new Animated.Value(s.hue[1])),
+    pools: LIGHT.pools.map((p) => new Animated.Value(p.phase)),
   }));
   useEffect(() => {
     if (!shimmer) return;
     const loops = Animated.parallel([
-      ...LIGHT.shafts.map((s, i) => breathe(beats.shafts[i], s.period, s.delay)),
+      ...LIGHT.shafts.map((s, i) => breathe(beats.shafts[i], s.period, s.phase)),
       ...LIGHT.shafts.map((s, i) => breathe(beats.hues[i], s.hue[0], s.hue[1])),
-      ...LIGHT.pools.map((p, i) => breathe(beats.pools[i], p.period, p.delay)),
+      ...LIGHT.pools.map((p, i) => breathe(beats.pools[i], p.period, p.phase)),
     ]);
     loops.start();
     return () => loops.stop();
@@ -384,7 +383,8 @@ const Spark = memo(function Spark({ size }: { size: number }) {
 
 /**
  * The sun catching the glass once the light is through: the whole window brightens and
- * dims a little, and sparks twinkle on its pale and gold pieces, one after another.
+ * dims a little, and sparks twinkle on its pale and gold pieces, the first ones straight
+ * away and then each on its own beat.
  */
 export function GlassShimmer({ width, glow, shimmer }: { width: number; glow: Animated.Value; shimmer: boolean }) {
   const scale = width / VIEWBOX[2];

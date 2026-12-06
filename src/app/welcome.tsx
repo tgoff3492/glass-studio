@@ -16,9 +16,9 @@ import { space, type } from '@/theme/theme';
 // front of Chartres Cathedral, set in frosted glass. It comes together piece by piece,
 // from the sill up, the way a glazier builds one: grounds and borders a few pieces at a
 // time, each scene as a panel, its figures after it, then the rose from its centre out.
-// The lead and iron close around it, sunlight sweeps across, and colored light falls
-// through onto the screen in the colors of the glass, shimmering and shifting. Tap anywhere to skip. Replay it from
-// Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
+// The moment it's whole, the lead and iron close, sunlight sweeps across and colored light
+// falls through onto the screen in the colors of the glass, shimmering and shifting, all
+// at once. Tap anywhere to skip. Replay it from Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
 
 const NIGHT = '#18203A';
 const native = Platform.OS !== 'web';
@@ -121,14 +121,16 @@ export default function WelcomeScreen() {
       words.map((w) => Animated.timing(w, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: native })),
     );
 
-    running.current = Animated.sequence([Animated.parallel([show, ...pieces]), close]);
+    running.current = Animated.parallel([show, ...pieces]);
     running.current.start(({ finished }) => {
       if (!finished || cancelled) return;
       setShowSkip(false);
       tap('soft');
-      // The light starts shimmering as it arrives, and keeps on until she moves on.
+      // The moment the last piece is set, it all happens at once: the lead closes, the
+      // color settles in, the sun sweeps across the whole window, and the light starts
+      // shimmering through. The words follow. The shimmer keeps on until she moves on.
       if (!calm) setShimmer(true);
-      running.current = Animated.parallel([shine, Animated.sequence([Animated.delay(700), text])]);
+      running.current = Animated.parallel([close, shine, Animated.sequence([Animated.delay(700), text])]);
       running.current.start(({ finished: f }) => {
         if (f && !cancelled) setDone(true);
       });

@@ -157,11 +157,13 @@ for sh in L['shafts']:
     shafts.append({'top': sh['top'], 'floor': sh['floor'], 'bands': sh['bands'], 'segs': sh['segs'], 'paths': sh['paths'],
                    'box': [math.floor(x0), math.floor(y0), math.ceil(x1 - x0) + 1, math.ceil(y1 - y0) + 1],
                    # each shaft breathes on its own slow beat, so together they shimmer
-                   'period': lr.randrange(2600, 4600, 100), 'delay': lr.randrange(0, 2000, 100),
+                   'period': lr.randrange(2600, 4600, 100), 'phase': round(lr.uniform(0, 1), 2),
                    'low': round(lr.uniform(0.45, 0.65), 2), 'drift': round(lr.uniform(3, 8), 1),
                    # and its colour drifts, slower still, part way to its second colour
-                   'hue': [lr.randrange(6000, 9000, 250), lr.randrange(0, 3000, 250)]})
-pools = [dict(p, period=lr.randrange(3400, 5600, 100), delay=lr.randrange(0, 2400, 100)) for p in L['pools']]
+                   'hue': [lr.randrange(6000, 9000, 250), round(lr.uniform(0, 0.4), 2)]})
+# Everything starts moving the moment the window is whole, each already part way
+# through its beat (its phase, 0 to 1), so the light shimmers at once, not in turns.
+pools = [dict(p, period=lr.randrange(3400, 5600, 100), phase=round(lr.uniform(0, 1), 2)) for p in L['pools']]
 BLOOM = {'cx': 0, 'cy': -20, 'rx': 270, 'ry': 340}
 
 # Glints: small sparks of sun caught in the glass, on light and gold pieces across the
@@ -175,7 +177,7 @@ lr.shuffle(cand)
 glints = []
 for x, y in cand:
     if all(math.hypot(x - g[0], y - g[1]) > 34 for g in glints):
-        glints.append([round(x, 1), round(y, 1), round(lr.uniform(5, 9), 1), lr.randrange(0, 4000, 100), lr.randrange(2400, 4200, 100)])
+        glints.append([round(x, 1), round(y, 1), round(lr.uniform(5, 9), 1), lr.randrange(0, 1200, 50), lr.randrange(2400, 4200, 100)])   # the first sparks all within a second or so
     if len(glints) == 16:
         break
 
@@ -263,17 +265,18 @@ export type Shaft = {{
   /** Its shapes, three layers wide to narrow for soft edges: segment, path, opacity. */
   paths: [number, string, number][];
   box: [number, number, number, number];
-  /** One slow breath, ms; when it starts; how dim it gets (of full); how far it sways sideways. */
+  /** One slow breath, ms; how far into it the shaft starts (0 to 1), so the shafts move
+   *  at once but out of step; how dim it gets (of full); how far it sways sideways. */
   period: number;
-  delay: number;
+  phase: number;
   low: number;
   drift: number;
-  /** The slower drift of its colour: period and start, ms. */
+  /** The slower drift of its colour: period, ms, and how far into it it starts (0 to 1). */
   hue: [number, number];
 }};
 
 /** A pool of light where a shaft lands, in the colours of the ribbons above it. */
-export type Pool = {{ shaft: number; cx: number; cy: number; rx: number; ry: number; a: string; b: string; o: number; period: number; delay: number }};
+export type Pool = {{ shaft: number; cx: number; cy: number; rx: number; ry: number; a: string; b: string; o: number; period: number; phase: number }};
 
 /** How far toward its second colour the light drifts at most. Kept slight. */
 export const HUE_SHIFT = {HUE_SHIFT};

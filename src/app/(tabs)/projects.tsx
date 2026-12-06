@@ -6,7 +6,9 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProjectThumb, StatusPill } from '@/components/projects/ProjectBits';
-import { Button, Chip, Column } from '@/components/ui';
+import { Button, Chip, Column, Segmented } from '@/components/ui';
+import { IdeaBoard } from '@/components/ideas/IdeaBoard';
+import { KilnNotes } from '@/components/kiln/KilnNotes';
 import { listProjects, type ProjectListItem } from '@/db/projectsRepo';
 import type { ProjectKind } from '@/db/types';
 import { kindLabel } from '@/domain/projects';
@@ -16,6 +18,13 @@ import { onDataChanged } from '@/lib/dataChanged';
 import ProjectDetailScreen from '@/app/projects/[id]/index';
 
 type Show = 'active' | 'done' | 'all';
+type Side = 'projects' | 'ideas' | 'kiln';
+
+const SIDES: { value: Side; label: string }[] = [
+  { value: 'projects', label: 'Projects' },
+  { value: 'ideas', label: 'Ideas' },
+  { value: 'kiln', label: 'Kiln notes' },
+];
 
 export default function ProjectsScreen() {
   const db = useSQLiteContext();
@@ -25,6 +34,7 @@ export default function ProjectsScreen() {
   const [show, setShow] = useState<Show>('active');
   const [kind, setKind] = useState<ProjectKind | null>(null);
   const [search, setSearch] = useState('');
+  const [side, setSide] = useState<Side>('projects');
 
   const load = useCallback(async () => {
     const [rows, all] = await Promise.all([
@@ -44,6 +54,28 @@ export default function ProjectsScreen() {
 
   const newProject = () => router.push('/projects/new');
 
+  const header = (
+    <Column style={styles.top}>
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
+          Projects
+        </Text>
+        {side === 'projects' && (
+          <Button label="+ New" onPress={newProject} style={styles.addButton} accessibilityHint="Start a new project" />
+        )}
+      </View>
+      <Segmented value={side} options={SIDES} onChange={setSide} />
+    </Column>
+  );
+
+  if (side !== 'projects') {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: c.background }]} edges={['top']}>
+        {side === 'ideas' ? <IdeaBoard header={header} /> : <KilnNotes header={header} />}
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: c.background }]} edges={['top']}>
       <SplitView
@@ -51,14 +83,7 @@ export default function ProjectsScreen() {
         renderDetail={() => <ProjectDetailScreen />}
         list={
           <View style={styles.flex}>
-            <Column style={styles.top}>
-              <View style={styles.titleRow}>
-                <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
-                  Projects
-                </Text>
-                <Button label="+ New" onPress={newProject} style={styles.addButton} accessibilityHint="Start a new project" />
-              </View>
-            </Column>
+            {header}
             <FlatList
               data={items ?? []}
               keyExtractor={(p) => p.id}
@@ -157,7 +182,7 @@ function ProjectRow({ item }: { item: ProjectListItem }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   safe: { flex: 1 },
-  top: { paddingHorizontal: space.md, paddingTop: space.md },
+  top: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.sm, gap: space.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   title: { fontSize: type.title, fontWeight: '700' },
   addButton: { minHeight: 48, paddingHorizontal: space.md },

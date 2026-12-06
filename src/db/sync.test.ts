@@ -292,3 +292,34 @@ test('a project deleted on the other device does not send its glass lines back',
   assert.equal((await listProjectGlass(b.db, p)).length, 0);
   assert.equal(await pendingCount(b.db), 0);
 });
+
+test('firing notes, ideas and the wish list sync; hearting the same glass on both devices is one entry', async () => {
+  const { addWish } = await import('./wishlistRepo.ts');
+  const { createIdea } = await import('./ideasRepo.ts');
+  const { createFiringNote } = await import('./firingRepo.ts');
+  const { CATALOG } = await import('../domain/catalog.ts');
+  const cloud = new FakeCloud();
+  const a = await device('iPhone');
+  const b = await device('iPad');
+  const idea = await createIdea(a.db, { title: 'Owl', is_pattern: 1, photo_uri: 'photos/owl.jpg', source: null, notes: null });
+  const p = await createProject(a.db, { name: 'Owl dish', kind: 'fused', notes: null });
+  await a.db.runAsync('UPDATE projects SET idea_id = ? WHERE id = ?', [idea, p]);
+  await createFiringNote(a.db, p, {
+    fired_on: '2026-12-05', process: 'full_fuse', settings: '1490°F, 10 min', result: 'loved', result_notes: null,
+    before_photo_uri: 'photos/before.jpg', after_photo_uri: 'photos/after.jpg',
+  });
+  await addWish(a.db, CATALOG[0]);
+  await addWish(b.db, CATALOG[0]);
+  await push(a, cloud);
+  await push(b, cloud);
+  await pull(b, cloud);
+  await pull(a, cloud);
+  const bSnap = await snapshot(b.db);
+  assert.deepEqual(bSnap, await snapshot(a.db));
+  assert.equal((bSnap.firing_notes as unknown[]).length, 1);
+  assert.equal((bSnap.ideas as unknown[]).length, 1);
+  assert.equal((bSnap.wishlist as unknown[]).length, 1);
+  assert.equal(await b.db.getFirstAsync('SELECT * FROM sync_retry'), null);
+  const photos = await referencedPhotos(b.db);
+  for (const name of ['owl.jpg', 'before.jpg', 'after.jpg']) assert.ok(photos.includes(name), name);
+});

@@ -33,3 +33,17 @@ export function removePhoto(ref: string): void {
     // Missing or foreign files aren't worth interrupting her over.
   }
 }
+
+/**
+ * A separate copy of a stored photo, so two records never share one file (deleting one
+ * would take the other's photo with it). Null if the original is gone.
+ */
+export async function copyStoredPhoto(ref: string): Promise<string | null> {
+  const name = photoFileName(ref);
+  if (!name) return ref;
+  const source = new File(photosDir(), name);
+  if (!source.exists) return null;
+  const copy = `${newId()}${source.extension || '.jpg'}`;
+  await source.copy(new File(photosDir(), copy));
+  return `${PHOTO_FOLDER}/${copy}`;
+}

@@ -456,6 +456,76 @@ BEGIN
 END;
 `,
   },
+  {
+    // Hobby features: firing notes on a piece, an idea board, a wish list of catalog glass,
+    // and "given to" on finished pieces for the gallery. All three new tables sync, so each
+    // gets the same change-log triggers as version 10.
+    // Wish-list rows use "<maker>:<code>" as their id, so the same glass hearted on both
+    // devices is one row rather than two that collide.
+    // projects.idea_id has no link rule on purpose: a project from the other device can
+    // arrive before its idea, and a project shouldn't be refused for that.
+    version: 11,
+    sql: `
+ALTER TABLE projects ADD COLUMN given_to TEXT;
+ALTER TABLE projects ADD COLUMN idea_id TEXT;
+
+CREATE TABLE firing_notes (
+  id TEXT PRIMARY KEY NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  fired_on TEXT NOT NULL,
+  process TEXT NOT NULL,
+  settings TEXT,
+  result TEXT CHECK (result IN ('loved', 'okay', 'redo')),
+  result_notes TEXT,
+  before_photo_uri TEXT,
+  after_photo_uri TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX firing_notes_project ON firing_notes (project_id);
+
+CREATE TABLE ideas (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  is_pattern INTEGER NOT NULL DEFAULT 0 CHECK (is_pattern IN (0, 1)),
+  photo_uri TEXT,
+  source TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX projects_idea ON projects (idea_id);
+
+CREATE TABLE wishlist (
+  id TEXT PRIMARY KEY NOT NULL,
+  maker TEXT NOT NULL,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  coe INTEGER,
+  color_family TEXT,
+  hex TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+${syncTriggers('firing_notes')}
+${syncTriggers('ideas')}
+${syncTriggers('wishlist')}
+`,
+  },
 ];
+
+/** The three change-log triggers version 10 gives each synced table. */
+function syncTriggers(table: string): string {
+  return (['insert', 'update', 'delete'] as const)
+    .map((op) => {
+      const row = op === 'delete' ? 'OLD' : 'NEW';
+      return `CREATE TRIGGER sync_${table}_${op} AFTER ${op.toUpperCase()} ON ${table} WHEN (SELECT value FROM sync_state WHERE key = 'applying') = '0'
+BEGIN
+  INSERT INTO sync_outbox (tbl, row_id, changed_at) VALUES ('${table}', ${row}.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    ON CONFLICT (tbl, row_id) DO UPDATE SET changed_at = excluded.changed_at;
+END;`;
+    })
+    .join('\n');
+}
 
 export const LATEST_VERSION = migrations[migrations.length - 1].version;

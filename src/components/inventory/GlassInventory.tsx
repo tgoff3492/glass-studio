@@ -86,6 +86,10 @@ export function GlassInventory() {
             <Text style={[styles.clear, { color: c.accent }]}>Clear filters</Text>
           </Pressable>
         )}
+        <Pressable onPress={() => router.push('/catalog')} accessibilityRole="button" hitSlop={12} style={[styles.clearButton, styles.browse]}>
+          <Ionicons name="color-palette-outline" size={20} color={c.accent} />
+          <Text style={[styles.clear, { color: c.accent }]}>Browse colors</Text>
+        </Pressable>
       </View>
       {showFilters && (
         <View style={[styles.panel, { borderColor: c.border, backgroundColor: c.surface }]}>
@@ -259,9 +263,10 @@ const styles = StyleSheet.create({
   },
   filterButtonText: { fontSize: type.body, fontWeight: '700' },
   clearButton: { minHeight: tapTarget, justifyContent: 'center' },
+  browse: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 },
   panel: { borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.sm },
   panelLabel: { fontSize: type.label, fontWeight: '700', marginTop: space.xs },
-  countRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: space.xs },
+  countRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.md, justifyContent: 'space-between', alignItems: 'center', paddingTop: space.xs },
   count: { fontSize: type.small },
   clear: { fontSize: type.label, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, minHeight: tapTarget },

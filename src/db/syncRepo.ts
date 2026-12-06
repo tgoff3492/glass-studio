@@ -14,12 +14,15 @@ import { newId } from './ids.ts';
 export const SYNC_TABLES = [
   'glass_items',
   'supplies',
+  'ideas',
   'projects',
   'glass_pieces',
   'project_glass',
   'project_supplies',
+  'firing_notes',
   'photos',
   'shopping_items',
+  'wishlist',
   'settings',
 ] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
@@ -264,7 +267,9 @@ async function applyOne(db: QueryDb, d: SyncDoc): Promise<void> {
 export async function referencedPhotos(db: QueryDb): Promise<string[]> {
   const rows = await db.getAllAsync<{ ref: string }>(
     `SELECT photo_uri AS ref FROM glass_items UNION SELECT fired_photo_uri FROM glass_items
-     UNION SELECT photo_uri FROM supplies UNION SELECT pattern_photo_uri FROM projects UNION SELECT uri FROM photos`,
+     UNION SELECT photo_uri FROM supplies UNION SELECT pattern_photo_uri FROM projects UNION SELECT uri FROM photos
+     UNION SELECT before_photo_uri FROM firing_notes UNION SELECT after_photo_uri FROM firing_notes
+     UNION SELECT photo_uri FROM ideas`,
     [],
   );
   return [

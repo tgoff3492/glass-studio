@@ -116,6 +116,51 @@ export function Label({ children, hint, error }: { children: string; hint?: stri
   );
 }
 
+/** Two or three side-by-side choices that switch what the screen shows. */
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  const c = useColors();
+  return (
+    <View style={[styles.segment, { backgroundColor: c.accentSoft }]} accessibilityRole="tablist">
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            style={[styles.segmentItem, selected && { backgroundColor: c.surface, borderColor: c.border }]}
+          >
+            <Text style={[styles.segmentText, { color: selected ? c.text : c.accent }]} numberOfLines={1} adjustsFontSizeToFit>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A white card with a small heading, and an optional link on the right like "+ Add". */
+export function Section({ title, action, children }: { title: string; action?: { label: string; onPress: () => void }; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <View style={styles.sectionHead}>
+        <Text style={[styles.sectionTitle, { color: c.muted }]} accessibilityRole="header">
+          {title.toUpperCase()}
+        </Text>
+        {action && (
+          <Pressable onPress={action.onPress} accessibilityRole="button" hitSlop={8} style={styles.sectionAction}>
+            <Text style={[styles.sectionActionText, { color: c.accent }]}>{action.label}</Text>
+          </Pressable>
+        )}
+      </View>
+      {children}
+    </View>
+  );
+}
+
 /** Centers content and keeps it a comfortable width on iPad. */
 export function Column({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.column, style]}>{children}</View>;
@@ -157,4 +202,12 @@ const styles = StyleSheet.create({
   multiline: { minHeight: 110, paddingTop: space.md, textAlignVertical: 'top' },
   error: { fontSize: type.small, fontWeight: '600' },
   column: { width: '100%', maxWidth: 720, alignSelf: 'center' },
+  segment: { flexDirection: 'row', borderRadius: 12, padding: 4, gap: 4 },
+  segmentItem: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: 4 },
+  segmentText: { fontSize: type.label, fontWeight: '700' },
+  card: { borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.md },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  sectionTitle: { fontSize: type.small, fontWeight: '800', letterSpacing: 0.8 },
+  sectionAction: { minHeight: 44, justifyContent: 'center' },
+  sectionActionText: { fontSize: type.label, fontWeight: '800' },
 });

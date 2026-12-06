@@ -12,8 +12,10 @@ import { listLowGlass } from '@/db/glassRepo';
 import { shoppingItemScopes } from '@/db/undoRepo';
 import { addShoppingItem, clearDoneShopping, deleteShoppingItem, listShopping, setShoppingDone } from '@/db/shoppingRepo';
 import { listSupplies } from '@/db/suppliesRepo';
-import type { GlassItem, ShoppingItem, Supply } from '@/db/types';
-import { formatQuantity } from '@/domain/glass';
+import { listWishlist, removeWish } from '@/db/wishlistRepo';
+import { Swatch } from '@/components/glass/Swatch';
+import type { GlassItem, ShoppingItem, Supply, WishItem } from '@/db/types';
+import { colorFamily, formatQuantity } from '@/domain/glass';
 import { shoppingChanged } from '@/lib/shoppingCount';
 import { lowStockNote, supplyTitle } from '@/domain/supplies';
 import { space, tapTarget, type, useColors } from '@/theme/theme';
@@ -27,12 +29,14 @@ export function ShoppingList({ onChanged }: { onChanged?: () => void }) {
   const [lowGlass, setLowGlass] = useState<GlassItem[]>([]);
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [draft, setDraft] = useState('');
+  const [wishes, setWishes] = useState<WishItem[]>([]);
 
   const load = useCallback(async () => {
-    const [l, g, i] = await Promise.all([listSupplies(db, { lowOnly: true }), listLowGlass(db), listShopping(db)]);
+    const [l, g, i, w] = await Promise.all([listSupplies(db, { lowOnly: true }), listLowGlass(db), listShopping(db), listWishlist(db)]);
     setLow(l);
     setLowGlass(g);
     setItems(i);
+    setWishes(w);
   }, [db]);
 
   useFocusEffect(
@@ -156,6 +160,16 @@ export function ShoppingList({ onChanged }: { onChanged?: () => void }) {
             />
           </Section>
         )}
+
+        <Section title="Wish list" hint={wishes.length > 0 ? 'Colors you would love to try. They never count toward the things to buy.' : undefined}>
+          {wishes.length === 0 && (
+            <Text style={[styles.body, styles.wishEmpty, { color: c.muted }]}>Browse the Bullseye and Oceanside colors and tap the heart on any you&apos;d love to try.</Text>
+          )}
+          {wishes.map((w) => (
+            <WishRow key={w.id} wish={w} onChange={() => void load()} />
+          ))}
+          <Button label="Browse colors" variant="secondary" onPress={() => router.push('/catalog')} style={styles.wishButton} />
+        </Section>
       </Column>
     </ScrollView>
   );
@@ -170,6 +184,42 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       </Text>
       {hint && <Text style={[styles.hint, { color: c.muted }]}>{hint}</Text>}
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>{children}</View>
+    </View>
+  );
+}
+
+function WishRow({ wish, onChange }: { wish: WishItem; onChange: () => void }) {
+  const db = useSQLiteContext();
+  const c = useColors();
+  const fill = wish.hex ?? colorFamily(wish.color_family)?.swatch ?? '#CCCCCC';
+  return (
+    <View style={styles.row}>
+      <Swatch fill={fill} style={[styles.wishSwatch, { borderColor: c.border }]} />
+      <View style={styles.rowText}>
+        <Text style={[styles.rowTitle, { color: c.text }]}>{wish.name}</Text>
+        <Text style={[styles.rowSub, { color: c.muted }]}>
+          {wish.maker} {wish.code} · COE {wish.coe}
+        </Text>
+        <Pressable
+          onPress={() => router.push({ pathname: '/glass/new', params: { maker: wish.maker, code: wish.code, wish: wish.id } })}
+          accessibilityRole="button"
+          hitSlop={6}
+        >
+          <Text style={[styles.link, { color: c.accent }]}>Bought it, add to inventory</Text>
+        </Pressable>
+      </View>
+      <Pressable
+        onPress={async () => {
+          await removeWish(db, wish.id);
+          onChange();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Take ${wish.name} off the wish list`}
+        hitSlop={8}
+        style={styles.remove}
+      >
+        <Ionicons name="heart" size={26} color={c.danger} />
+      </Pressable>
     </View>
   );
 }
@@ -247,5 +297,8 @@ const styles = StyleSheet.create({
   link: { fontSize: type.small, fontWeight: '700' },
   struck: { textDecorationLine: 'line-through' },
   check: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  wishSwatch: { width: 44, height: 44, borderRadius: 8, borderWidth: 1 },
+  wishEmpty: { paddingVertical: space.sm },
+  wishButton: { marginVertical: space.sm },
   remove: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

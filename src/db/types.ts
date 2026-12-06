@@ -129,6 +129,10 @@ export type Project = {
   started_on: string | null;
   finished_on: string | null;
   notes: string | null;
+  /** Who a finished piece went to, for the gallery. */
+  given_to: string | null;
+  /** The idea or pattern it was started from, if any. */
+  idea_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -214,3 +218,50 @@ export type FiringProject = {
 
 /** Small things the app remembers, such as when she last saved a backup. */
 export type Setting = { key: string; value: string };
+
+/** How a kiln firing turned out. */
+export type FiringResult = 'loved' | 'okay' | 'redo';
+
+/** One trip through the kiln for a piece: what she did and how it came out. */
+export type FiringNote = {
+  id: string;
+  project_id: string;
+  /** YYYY-MM-DD. */
+  fired_on: string;
+  /** A FiringProcess, kept as text so a newer app can add more. */
+  process: string;
+  /** What she set: program, top temperature, hold, anything she changed. */
+  settings: string | null;
+  result: FiringResult | null;
+  result_notes: string | null;
+  before_photo_uri: string | null;
+  after_photo_uri: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Something she saw and liked, or a pattern she can follow. */
+export type Idea = {
+  id: string;
+  title: string;
+  is_pattern: 0 | 1;
+  photo_uri: string | null;
+  /** Where it came from: a book, a class, a website. */
+  source: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A catalog glass she'd like to have. The id is "<maker>:<code>". */
+export type WishItem = {
+  id: string;
+  maker: string;
+  code: string;
+  name: string;
+  coe: Coe | null;
+  color_family: string | null;
+  hex: string | null;
+  created_at: string;
+  updated_at: string;
+};

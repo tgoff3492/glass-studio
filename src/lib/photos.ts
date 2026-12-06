@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 
-import { removePhoto, storePhoto } from './photoStore';
+import { copyStoredPhoto, removePhoto, storePhoto } from './photoStore';
 import type { PhotoResult, PhotoSource } from './photoTypes';
 
 // iPhone, iPad and Android. The web preview uses photos.web.ts instead.
@@ -40,4 +40,9 @@ export async function addPhoto(source: PhotoSource): Promise<PhotoResult> {
 
 export function deletePhoto(uri: string): void {
   removePhoto(uri);
+}
+
+/** A copy of a photo for another record to own. */
+export function copyPhoto(uri: string): Promise<string | null> {
+  return copyStoredPhoto(uri).catch(() => null);
 }

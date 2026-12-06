@@ -40,6 +40,13 @@ export default function RootLayout() {
         <Stack.Screen name="projects/[id]/add-glass" options={{ title: 'Use glass', presentation: 'modal' }} />
         <Stack.Screen name="projects/[id]/add-supply" options={{ title: 'Use a supply', presentation: 'modal' }} />
         <Stack.Screen name="projects/[id]/again" options={{ title: 'Make this again', presentation: 'modal' }} />
+        <Stack.Screen name="projects/[id]/firing" options={{ title: 'Add a firing', presentation: 'modal' }} />
+        <Stack.Screen name="ideas/new" options={{ title: 'New idea', presentation: 'modal' }} />
+        <Stack.Screen name="ideas/[id]/index" options={{ title: '' }} />
+        <Stack.Screen name="ideas/[id]/edit" options={{ title: 'Edit', presentation: 'modal' }} />
+        <Stack.Screen name="gallery/[id]" options={{ title: '' }} />
+        <Stack.Screen name="make" options={{ title: 'What can I make?' }} />
+        <Stack.Screen name="catalog" options={{ title: 'Glass colors' }} />
         <Stack.Screen name="feedback" options={{ title: 'Send Taylor a note', presentation: 'modal' }} />
         <Stack.Screen name="welcome" options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }} />
       </Stack>

@@ -18,7 +18,7 @@ import { space, type } from '@/theme/theme';
 // time, each scene as a panel, its figures after it, then the rose from its centre out.
 // The moment it's whole, the lead and iron close, sunlight sweeps across and colored light
 // falls through onto the screen in the colors of the glass, shimmering and shifting, all
-// at once. Tap anywhere to skip. Replay it from Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
+// at once. Tap anywhere to skip straight into the app. Replay it from Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
 
 const NIGHT = '#18203A';
 const native = Platform.OS !== 'web';
@@ -63,20 +63,12 @@ export default function WelcomeScreen() {
   const running = useRef<Animated.CompositeAnimation | null>(null);
   const skipped = useRef(false);
 
-  const showEnd = () => {
+  // A tap before it's done skips the rest and goes straight into the app.
+  const skip = () => {
+    if (skipped.current) return;
     skipped.current = true;
     running.current?.stop();
-    frame.setValue(1);
-    progress.forEach((p) => p.setValue(1));
-    lead.setValue(1);
-    glow.setValue(1);
-    sweep.setValue(1);
-    setShimmer(calm !== true);
-    Animated.stagger(
-      120,
-      words.map((w) => Animated.timing(w, { toValue: 1, duration: 350, useNativeDriver: native })),
-    ).start();
-    setDone(true);
+    begin();
   };
 
   useEffect(() => {
@@ -158,9 +150,9 @@ export default function WelcomeScreen() {
   return (
     <Pressable
       style={[styles.screen, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.lg }]}
-      onPress={done ? undefined : showEnd}
+      onPress={done ? undefined : skip}
       accessible={!done}
-      accessibilityLabel={done ? undefined : 'Welcome animation. Tap to skip.'}
+      accessibilityLabel={done ? undefined : 'Welcome animation. Tap to skip and go to the app.'}
     >
       <NightSky />
 

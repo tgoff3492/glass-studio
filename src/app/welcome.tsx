@@ -9,16 +9,16 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { FallingLight, GlassPieces, GlassShimmer, WindowFrame, WindowLeading, WindowSweep, windowHeight } from '@/components/welcome/ChartresWindow';
 import { SETTING, setSetting } from '@/db/settingsRepo';
 import { GROUPS, TIMING, VIEWBOX } from '@/domain/chartresWindow';
-import { WELCOME_VERSION } from '@/domain/welcome';
+import { WELCOME_VERSION, markWelcomePlayed } from '@/domain/welcome';
 import { space, type } from '@/theme/theme';
 
-// The welcome Kathryn sees the first time she opens the app: a window after the west
+// The welcome Kathryn sees every time she opens the app: a window after the west
 // front of Chartres Cathedral, set in frosted glass. It comes together piece by piece,
 // from the sill up, the way a glazier builds one: grounds and borders a few pieces at a
 // time, each scene as a panel, its figures after it, then the rose from its centre out.
 // The moment it's whole, the lead and iron close, sunlight sweeps across and colored light
 // falls through onto the screen in the colors of the glass, shimmering and shifting, all
-// at once. Tap anywhere to skip. Replay it from Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
+// at once. Tap anywhere to skip straight into the app. Replay it from Settings. When each piece arrives, and from how close by, is set in domain/chartresWindow.
 
 const NIGHT = '#18203A';
 const native = Platform.OS !== 'web';
@@ -60,27 +60,19 @@ export default function WelcomeScreen() {
   }));
   const [done, setDone] = useState(false);
   const [shimmer, setShimmer] = useState(false);
-  const [showSkip, setShowSkip] = useState(true);
   const running = useRef<Animated.CompositeAnimation | null>(null);
   const skipped = useRef(false);
 
-  const showEnd = () => {
+  // A tap before it's done skips the rest and goes straight into the app.
+  const skip = () => {
+    if (skipped.current) return;
     skipped.current = true;
     running.current?.stop();
-    frame.setValue(1);
-    progress.forEach((p) => p.setValue(1));
-    lead.setValue(1);
-    glow.setValue(1);
-    sweep.setValue(1);
-    setShimmer(calm !== true);
-    Animated.stagger(
-      120,
-      words.map((w) => Animated.timing(w, { toValue: 1, duration: 350, useNativeDriver: native })),
-    ).start();
-    setDone(true);
+    begin();
   };
 
   useEffect(() => {
+    markWelcomePlayed();
     let cancelled = false;
     AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
@@ -124,7 +116,6 @@ export default function WelcomeScreen() {
     running.current = Animated.parallel([show, ...pieces]);
     running.current.start(({ finished }) => {
       if (!finished || cancelled) return;
-      setShowSkip(false);
       tap('soft');
       // The moment the last piece is set, it all happens at once: the lead closes, the
       // color settles in, the sun sweeps across the whole window, and the light starts
@@ -159,9 +150,9 @@ export default function WelcomeScreen() {
   return (
     <Pressable
       style={[styles.screen, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.lg }]}
-      onPress={done ? undefined : showEnd}
+      onPress={done ? undefined : skip}
       accessible={!done}
-      accessibilityLabel={done ? undefined : 'Welcome animation. Tap to skip.'}
+      accessibilityLabel={done ? undefined : 'Welcome animation. Tap to skip and go to the app.'}
     >
       <NightSky />
 
@@ -230,7 +221,7 @@ export default function WelcomeScreen() {
         </Animated.View>
       </View>
 
-      {!done && showSkip && (
+      {!done && (
         <Text style={[styles.skip, { top: insets.top + space.sm }]} accessibilityElementsHidden importantForAccessibility="no">
           Tap to skip
         </Text>

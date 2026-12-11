@@ -31,9 +31,6 @@ export default function TabLayout() {
   const toBuy = useToBuyCount();
   const welcome = useWelcomeDue();
   useOnLaunch();
-  // Wait for the answer before drawing the tabs, so the welcome comes first instead of
-  // flashing the inventory and then jumping.
-  if (welcome === null) return null;
   if (welcome) return <Redirect href="/welcome" />;
   return (
     <Tabs
@@ -95,21 +92,12 @@ function useToBuyCount(): number {
 const WEEK = 7 * 86_400_000;
 
 /**
- * Whether to play the welcome. Checked on its own and shown with a redirect: it used to be
- * a push buried in the launch tasks after sync started, where any error along the way was
- * silently swallowed and the welcome never came. Null while checking.
+ * Whether to play the welcome: on every launch, before the tabs are drawn, so it comes
+ * first instead of flashing the inventory and then jumping. Shown with a redirect rather
+ * than a push buried in the launch tasks, where an error could swallow it.
  */
-function useWelcomeDue(): boolean | null {
-  const db = useSQLiteContext();
-  const [due, setDue] = useState<boolean | null>(null);
-  useEffect(() => {
-    getSetting(db, SETTING.welcomeVersion)
-      .then((v) => setDue(welcomeIsDue(v)))
-      .catch((e) => {
-        logError(e, 'welcome check');
-        setDue(false);
-      });
-  }, [db]);
+function useWelcomeDue(): boolean {
+  const [due] = useState(welcomeIsDue);
   return due;
 }
 

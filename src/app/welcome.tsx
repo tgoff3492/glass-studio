@@ -9,10 +9,10 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { FallingLight, GlassPieces, GlassShimmer, WindowFrame, WindowLeading, WindowSweep, windowHeight } from '@/components/welcome/ChartresWindow';
 import { SETTING, setSetting } from '@/db/settingsRepo';
 import { GROUPS, TIMING, VIEWBOX } from '@/domain/chartresWindow';
-import { WELCOME_VERSION } from '@/domain/welcome';
+import { WELCOME_VERSION, markWelcomePlayed } from '@/domain/welcome';
 import { space, type } from '@/theme/theme';
 
-// The welcome Kathryn sees the first time she opens the app: a window after the west
+// The welcome Kathryn sees every time she opens the app: a window after the west
 // front of Chartres Cathedral, set in frosted glass. It comes together piece by piece,
 // from the sill up, the way a glazier builds one: grounds and borders a few pieces at a
 // time, each scene as a panel, its figures after it, then the rose from its centre out.
@@ -60,7 +60,6 @@ export default function WelcomeScreen() {
   }));
   const [done, setDone] = useState(false);
   const [shimmer, setShimmer] = useState(false);
-  const [showSkip, setShowSkip] = useState(true);
   const running = useRef<Animated.CompositeAnimation | null>(null);
   const skipped = useRef(false);
 
@@ -81,6 +80,7 @@ export default function WelcomeScreen() {
   };
 
   useEffect(() => {
+    markWelcomePlayed();
     let cancelled = false;
     AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => false)
@@ -124,7 +124,6 @@ export default function WelcomeScreen() {
     running.current = Animated.parallel([show, ...pieces]);
     running.current.start(({ finished }) => {
       if (!finished || cancelled) return;
-      setShowSkip(false);
       tap('soft');
       // The moment the last piece is set, it all happens at once: the lead closes, the
       // color settles in, the sun sweeps across the whole window, and the light starts
@@ -230,7 +229,7 @@ export default function WelcomeScreen() {
         </Animated.View>
       </View>
 
-      {!done && showSkip && (
+      {!done && (
         <Text style={[styles.skip, { top: insets.top + space.sm }]} accessibilityElementsHidden importantForAccessibility="no">
           Tap to skip
         </Text>

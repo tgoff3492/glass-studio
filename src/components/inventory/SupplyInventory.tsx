@@ -10,7 +10,7 @@ import { listSupplies } from '@/db/suppliesRepo';
 import type { Supply } from '@/db/types';
 import { formatQuantity } from '@/domain/glass';
 import { SUPPLY_GROUPS, categoryInfo, type SupplyGroup } from '@/domain/supplies';
-import { space, tapTarget, type, useColors } from '@/theme/theme';
+import { displayTitle, space, tapTarget, type, useColors } from '@/theme/theme';
 import { useIsOpen, useOpenItem } from '@/components/split';
 import { onDataChanged } from '@/lib/dataChanged';
 
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   top: { paddingHorizontal: space.md, paddingTop: space.md, gap: space.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   addButton: { minHeight: 48, paddingHorizontal: space.md },
   segment: { flexDirection: 'row', borderRadius: 12, padding: 4, gap: 4 },
   segmentItem: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },

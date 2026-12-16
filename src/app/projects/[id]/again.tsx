@@ -9,7 +9,7 @@ import { Button, Column } from '@/components/ui';
 import { getProject, makeAgain, planRepeat, type RepeatPlan } from '@/db/projectsRepo';
 import type { Project } from '@/db/types';
 import { shoppingChanged } from '@/lib/shoppingCount';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 
 /** "Make this again": what it takes, what she has, and a button to start the copy. */
 export default function MakeAgainScreen() {
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: space.md },
   stack: { gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   body: { fontSize: type.body, lineHeight: type.body * 1.4 },
   bold: { fontWeight: '700' },
   verdict: { borderWidth: 1, borderRadius: 14, padding: space.md },

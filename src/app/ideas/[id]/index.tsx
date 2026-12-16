@@ -14,7 +14,7 @@ import type { Idea, ProjectKind, ProjectStatus } from '@/db/types';
 import { dataChanged } from '@/lib/dataChanged';
 import { copyPhoto, deletePhoto } from '@/lib/photos';
 import { photoUri } from '@/lib/photoUri';
-import { space, tapTarget, type, useColors } from '@/theme/theme';
+import { displayTitle, space, tapTarget, type, useColors } from '@/theme/theme';
 
 type Made = { id: string; name: string; kind: ProjectKind; status: ProjectStatus };
 
@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   photo: { width: '100%', aspectRatio: 1, maxHeight: 480, borderRadius: 12, borderWidth: 1 },
   noPhoto: { aspectRatio: 2, alignItems: 'center', justifyContent: 'center' },
   titleBlock: { gap: space.xs },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   tag: { fontSize: type.label, fontWeight: '800' },
   body: { fontSize: type.body, lineHeight: type.body * 1.4 },
   small: { fontSize: type.small, textAlign: 'center', marginTop: space.xs },

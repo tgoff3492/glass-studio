@@ -3,44 +3,53 @@ import { useColorScheme } from 'react-native';
 // Large, readable type and roomy tap targets are the default, not an option.
 // The app is used at the bench, often with glasses off and hands busy.
 
-// Light navy grounds with pastel purple for buttons and selected choices.
-// Pastel purple is too faint for text on white, so links and labels use a
-// deeper purple from the same family (accent), and buttons use the pastel (fill).
+// "Sunlit Cathedral": a bright lavender ground like a white studio wall with sun
+// coming through stained glass, deep purple for buttons and links, and a dark
+// "lead" line (like the came between glass pieces) around swatches and key buttons.
+// Dark mode is the same window at night: deep violet with gold.
 const light = {
-  background: '#E7ECF5', // light navy tint
+  background: '#F7F3FB', // sunlit lavender
   surface: '#FFFFFF',
-  text: '#1C2540', // navy ink
-  muted: '#55607A',
-  border: '#C9D2E3',
-  accent: '#6A4FB4', // purple for links, icons and labels
-  accentText: '#1C2540',
-  fill: '#C9B6F2', // pastel purple buttons and selected chips
-  onFill: '#1C2540',
+  text: '#241833', // plum ink
+  muted: '#6E5F80',
+  border: '#E2D6F0',
+  accent: '#5B2E91', // deep purple for links, icons and labels
+  accentText: '#241833',
+  fill: '#5B2E91', // purple buttons and selected chips
+  onFill: '#FFFFFF',
   coe90: '#2D7F55', // emerald
   coe96: '#9A5A0E', // amber
   danger: '#B0283F', // ruby
   onDanger: '#FFFFFF',
-  accentSoft: '#EEE8FB',
+  accentSoft: '#EFE8F7',
   input: '#FFFFFF',
+  lead: '#2A1E3A', // the dark line between glass pieces
 };
 
 const dark: typeof light = {
-  background: '#2B3A5A', // light navy
-  surface: '#34456A',
-  text: '#F2F4FA',
-  muted: '#BAC4D8',
-  border: '#4B5C82',
-  accent: '#D3C1F8',
-  accentText: '#1E2742',
-  fill: '#C4AEF2',
-  onFill: '#1E2742',
+  background: '#170A2B', // the window at night
+  surface: '#23123D',
+  text: '#F3ECFB',
+  muted: '#CBB8E8',
+  border: '#3A2460',
+  accent: '#E9C46A', // gold
+  accentText: '#170A2B',
+  fill: '#E9C46A',
+  onFill: '#170A2B',
   coe90: '#86D9AC',
-  coe96: '#F2C277',
+  coe96: '#F2A877',
   danger: '#FF9AA9',
-  onDanger: '#1E2742',
-  accentSoft: '#45507E',
-  input: '#283654',
+  onDanger: '#170A2B',
+  accentSoft: '#2B1650',
+  input: '#1C0D33',
+  lead: '#0B0614',
 };
+
+/** Jewel tones from the window, for decoration only (never text). */
+export const jewels = ['#8F6BE0', '#F0C55C', '#5D8BE8', '#E06A9E', '#2A9D8F'] as const;
+
+/** The serif used for screen titles. Loaded in the root layout. */
+export const fonts = { display: 'CormorantGaramond_600SemiBold' } as const;
 
 export type Colors = typeof light;
 
@@ -51,6 +60,9 @@ export const type = {
   label: 16,
   small: 14,
 } as const;
+
+/** Screen titles: the Cormorant serif runs small, so it gets a larger size than type.title. */
+export const displayTitle = { fontFamily: fonts.display, fontSize: 36, lineHeight: 42 } as const;
 
 export const space = {
   xs: 4,

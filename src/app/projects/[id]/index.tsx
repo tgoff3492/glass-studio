@@ -42,7 +42,7 @@ import { formatQuantity } from '@/domain/glass';
 import { kindLabel, projectCoeWarning, statusSteps } from '@/domain/projects';
 import { supplyTitle } from '@/domain/supplies';
 import { addPhoto, deletePhoto, photoProblem, type PhotoSource } from '@/lib/photos';
-import { space, tapTarget, type, useColors } from '@/theme/theme';
+import { displayTitle, space, tapTarget, type, useColors } from '@/theme/theme';
 import { photoUri } from '@/lib/photoUri';
 
 type Loaded = {
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
   content: { padding: space.md },
   stack: { gap: space.lg },
   titleBlock: { gap: space.xs },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   meta: { flexDirection: 'row', alignItems: 'center', gap: space.md, flexWrap: 'wrap' },
   tag: { fontSize: type.label, fontWeight: '600' },
   inlineLink: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44 },

@@ -34,7 +34,12 @@ export function Button({ label, onPress, variant = 'primary', disabled, style, a
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: bg, borderColor: variant === 'secondary' ? c.border : bg, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
+        {
+          backgroundColor: bg,
+          // Primary buttons get the dark lead outline, like a piece of glass set in came.
+          borderColor: variant === 'secondary' ? c.border : variant === 'primary' ? c.lead : bg,
+          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+        },
         style,
       ]}
     >
@@ -62,12 +67,12 @@ export function Chip({ label, selected, onPress, swatch }: ChipProps) {
         styles.chip,
         {
           backgroundColor: selected ? c.fill : c.surface,
-          borderColor: selected ? c.accent : c.border,
+          borderColor: selected ? c.lead : c.border,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
     >
-      {swatch && <Swatch fill={swatch} style={[styles.swatch, { borderColor: c.border }]} />}
+      {swatch && <Swatch fill={swatch} style={[styles.swatch, { borderColor: c.lead }]} />}
       <Text style={[styles.chipText, { color: selected ? c.onFill : c.text }]}>{label}</Text>
     </Pressable>
   );
@@ -170,7 +175,7 @@ const styles = StyleSheet.create({
   button: {
     minHeight: tapTarget,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 2,
     paddingHorizontal: space.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -187,7 +192,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: type.label, fontWeight: '600' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 1 },
+  swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
   field: { gap: space.xs },
   labelBlock: { gap: space.xs, marginBottom: space.xs },
   label: { fontSize: type.label, fontWeight: '700' },

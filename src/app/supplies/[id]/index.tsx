@@ -18,7 +18,7 @@ import { UNIT_LABELS, formatQuantity } from '@/domain/glass';
 import { categoryInfo, stockLevel, supplyTitle } from '@/domain/supplies';
 import { deletePhoto } from '@/lib/photos';
 import { shoppingChanged } from '@/lib/shoppingCount';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 import { photoUri } from '@/lib/photoUri';
 
 export default function SupplyDetailScreen() {
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   photo: { width: '100%', aspectRatio: 4 / 3, maxHeight: 360, borderRadius: 12, borderWidth: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   titleText: { flex: 1, gap: space.xs },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   body: { fontSize: type.body, lineHeight: type.body * 1.4 },
   card: { borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.md },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },

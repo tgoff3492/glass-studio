@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ShoppingList } from '@/components/supplies/ShoppingList';
 import { Column } from '@/components/ui';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, useColors } from '@/theme/theme';
 
 export default function ShoppingScreen() {
   const c = useColors();
@@ -22,5 +22,5 @@ export default function ShoppingScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   top: { paddingHorizontal: space.md, paddingTop: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
 });

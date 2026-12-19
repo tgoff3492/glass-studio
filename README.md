@@ -22,7 +22,7 @@ Phase 1 (glass inventory) is built: add, edit and delete sheet glass, frit, powd
 
 Phase 2 (supplies and shopping) is built: stained-glass supplies (foil, solder, came, flux, patina, grinder bits) and fusing supplies (kiln wash, fiber paper, shelf paper, molds), each with an optional low-stock reminder; a shopping list where running-low supplies appear on their own, plus anything added by hand or from a glass or supply page.
 
-Data safety and delivery are built: photos are saved by name rather than by full file address (so they survive an iOS restore), a **Settings** tab saves everything (database and photos) into one backup file to keep in iCloud Drive and restores from one, the app quietly copies the database before every update and once a week, a crash shows a friendly screen instead of a blank app, and "Send Taylor a note" shares a message with the app version and recent problems attached. A first-launch welcome animation for Kathryn and a matching rose-window icon are in place. See [docs/SHIPPING.md](docs/SHIPPING.md) for getting it onto her iPhone and iPad through TestFlight.
+Data safety and delivery are built: photos are saved by name rather than by full file address (so they survive an iOS restore), a **Settings** tab saves everything (database and photos) into one backup file to keep in iCloud Drive and restores from one, the app quietly copies the database before every update and once a week, a crash shows a friendly screen instead of a blank app, and "Send Taylor a note" shares a message with the app version and recent problems attached. A welcome film for Kathryn, "Cathedral Dawn" (dawn breaking through her window in a stone nave, rendered in Blender), plays on each launch with tap to skip, and a matching rose-window icon is in place. See [docs/SHIPPING.md](docs/SHIPPING.md) for getting it onto her iPhone and iPad through TestFlight.
 
 Everyday polish is built: an **Undo** bar after quick changes (the +/− buttons, Put back, removing from the shopping list), where a burst of taps undoes together; **Make this again** on a project, which shows how many more she has materials for and starts a numbered copy that takes the same glass and supplies; **What it cost** on each project, from the prices she entered plus bench time at her hourly rate, with a starting price at her own markup (set both in Settings); and an **iPad layout** with the list and the open item side by side on Inventory and Projects. The Kiln tab is hidden for now because her kiln has its own app; the kiln tables stay for a possible link later.
 
@@ -45,7 +45,7 @@ A browser version of the app is published at https://tgoff3492.github.io/glass-s
 - expo-sqlite for on-device storage, with versioned migrations in `src/db/migrations.ts`
 - expo-image-picker and expo-file-system for photos, copied into the app's own storage and saved in the database by name (`photos/<id>.jpg`)
 - fflate and expo-sharing for backups: one .zip with the database and photos, written and read a piece at a time
-- react-native-svg and expo-haptics for the welcome animation; the icon is drawn from the same rose window (`scripts/make-icons.ts`)
+- expo-video for the welcome film (`assets/video/cathedral-dawn.mp4`), with expo-haptics; the icon is drawn from the rose window (`scripts/make-icons.ts`)
 - The glass catalog is generated from the makers' published lists by `scripts/catalog/build.py`
 
 ## Project layout

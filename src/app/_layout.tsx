@@ -1,4 +1,4 @@
-import { CormorantGaramond_600SemiBold } from '@expo-google-fonts/cormorant-garamond';
+import { CormorantGaramond_600SemiBold, CormorantGaramond_600SemiBold_Italic } from '@expo-google-fonts/cormorant-garamond';
 import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
@@ -16,7 +16,7 @@ const DB_NAME = databaseName();
 export default function RootLayout() {
   const c = useColors();
   // The title serif. If it fails to load, titles fall back to the system font rather than blocking the app.
-  const [fontsLoaded, fontError] = useFonts({ CormorantGaramond_600SemiBold });
+  const [fontsLoaded, fontError] = useFonts({ CormorantGaramond_600SemiBold, CormorantGaramond_600SemiBold_Italic });
   if (!fontsLoaded && !fontError) return null;
   return (
     <SQLiteProvider databaseName={DB_NAME} onInit={migrateDbIfNeeded}>

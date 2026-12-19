@@ -49,7 +49,7 @@ const dark: typeof light = {
 export const jewels = ['#8F6BE0', '#F0C55C', '#5D8BE8', '#E06A9E', '#2A9D8F'] as const;
 
 /** The serif used for screen titles. Loaded in the root layout. */
-export const fonts = { display: 'CormorantGaramond_600SemiBold' } as const;
+export const fonts = { display: 'CormorantGaramond_600SemiBold', displayItalic: 'CormorantGaramond_600SemiBold_Italic' } as const;
 
 export type Colors = typeof light;
 

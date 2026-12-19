@@ -11,7 +11,7 @@ import { listGallery, type GalleryPiece } from '@/db/galleryRepo';
 import { byYear } from '@/domain/gallery';
 import { onDataChanged } from '@/lib/dataChanged';
 import { photoUri } from '@/lib/photoUri';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 
 /** Everything she has finished, by year, with its best photo. */
 export default function GalleryScreen() {
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: space.xl, flexGrow: 1 },
   top: { paddingHorizontal: space.md, paddingTop: space.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   addButton: { minHeight: 48, paddingHorizontal: space.md },
   group: { paddingTop: space.lg },
   yearRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },

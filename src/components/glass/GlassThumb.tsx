@@ -9,7 +9,8 @@ import { photoUri } from '@/lib/photoUri';
 /** The item's photo, or its color family swatch when there's no photo yet. */
 export function GlassThumb({ uri, family, size = 64 }: { uri: string | null; family: string | null; size?: number }) {
   const c = useColors();
-  const box = { width: size, height: size, borderRadius: 10, borderColor: c.border };
+  // A dark lead edge, like a piece of glass set in came.
+  const box = { width: size, height: size, borderRadius: 10, borderColor: c.lead };
   if (uri) {
     return <Image source={{ uri: photoUri(uri) }} style={[styles.thumb, box]} contentFit="cover" accessibilityIgnoresInvertColors />;
   }
@@ -17,5 +18,5 @@ export function GlassThumb({ uri, family, size = 64 }: { uri: string | null; fam
 }
 
 const styles = StyleSheet.create({
-  thumb: { borderWidth: 1 },
+  thumb: { borderWidth: 2 },
 });

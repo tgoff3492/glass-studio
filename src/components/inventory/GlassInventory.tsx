@@ -10,7 +10,7 @@ import { Button, Chip, ChipRow, Column } from '@/components/ui';
 import { listGlass } from '@/db/glassRepo';
 import type { Coe, GlassItem, GlassKind } from '@/db/types';
 import { COLOR_FAMILIES, GLASS_KINDS, formatQuantity, kindLabel } from '@/domain/glass';
-import { space, tapTarget, type, useColors } from '@/theme/theme';
+import { displayTitle, space, tapTarget, type, useColors } from '@/theme/theme';
 import { useIsOpen, useOpenItem } from '@/components/split';
 import { onDataChanged } from '@/lib/dataChanged';
 
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   top: { paddingHorizontal: space.md, paddingTop: space.md, gap: space.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   titleActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   addButton: { minHeight: 48, paddingHorizontal: space.md },
   scanButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: 12, borderWidth: 1 },

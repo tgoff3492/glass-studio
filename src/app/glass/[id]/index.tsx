@@ -21,7 +21,7 @@ import type { GlassItem, ProjectKind, ProjectStatus } from '@/db/types';
 import { formatQuantity, UNIT_LABELS, colorFamily, kindLabel, typeLabel } from '@/domain/glass';
 import { normalizeSize, sheetCount, type SheetSize } from '@/domain/sizes';
 import { discardPhotos } from '@/lib/photoCleanup';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 import { photoUri } from '@/lib/photoUri';
 
 export default function GlassDetailScreen() {
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 12, borderWidth: 1 },
   noPhoto: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   titleBlock: { gap: space.xs },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   body: { fontSize: type.body, lineHeight: type.body * 1.4 },
   small: { fontSize: type.small },
   badges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.md, marginTop: space.xs },

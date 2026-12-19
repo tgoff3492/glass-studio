@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Image } from 'expo-image';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GlassInventory } from '@/components/inventory/GlassInventory';
@@ -11,7 +12,7 @@ import { Button, Column } from '@/components/ui';
 import { SETTING, countEverything, getSetting } from '@/db/settingsRepo';
 import { backupIsDue, describeLastBackup } from '@/domain/backupFormat';
 import { backupsSupported } from '@/lib/backup';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 import { SplitView } from '@/components/split';
 import GlassDetailScreen from '@/app/glass/[id]/index';
 import SupplyDetailScreen from '@/app/supplies/[id]/index';
@@ -23,6 +24,7 @@ export default function InventoryScreen() {
   const c = useColors();
   const [side, setSide] = useState<Side>('glass');
   const backupNudge = useBackupNudge();
+  const night = useColorScheme() === 'dark';
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: c.background }]} edges={['top']}>
@@ -32,6 +34,14 @@ export default function InventoryScreen() {
         list={
           <View style={styles.flex}>
             <Column style={styles.top}>
+              {/* A stained-glass window: sunlit by day, glowing at night. Rendered in Blender. */}
+              <Image
+                source={night ? require('../../../assets/images/window-night.jpg') : require('../../../assets/images/window-day.jpg')}
+                style={styles.window}
+                contentFit="cover"
+                accessibilityIgnoresInvertColors
+                accessible={false}
+              />
               <View style={styles.titleRow}>
                 <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
                   Inventory
@@ -117,13 +127,14 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   safe: { flex: 1 },
   top: { paddingHorizontal: space.md, paddingTop: space.md, gap: space.md },
+  window: { width: '100%', height: 120, marginBottom: -space.sm },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: { ...displayTitle, flexShrink: 1 },
   nudge: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderWidth: 1, borderRadius: 12, padding: space.md },
   nudgeText: { flex: 1, fontSize: type.label, fontWeight: '600' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  addButton: { minHeight: 48, paddingHorizontal: space.md },
-  scanButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.md, borderRadius: 12, borderWidth: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 0 },
+  addButton: { minHeight: 48, paddingHorizontal: 12, flexShrink: 0 },
+  scanButton: { flexShrink: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1 },
   scanText: { fontSize: type.body, fontWeight: '700' },
   segment: { flexDirection: 'row', borderRadius: 12, padding: 4, gap: 4 },
   segmentItem: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },

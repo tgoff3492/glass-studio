@@ -13,7 +13,7 @@ import { describeLastBackup } from '@/domain/backupFormat';
 import { backupsSupported, restoreBackup, shareBackup } from '@/lib/backup';
 import { dataChanged, onDataChanged } from '@/lib/dataChanged';
 import { afterRestore } from '@/lib/sync/manager';
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 
 type Counts = Awaited<ReturnType<typeof countEverything>>;
 
@@ -257,7 +257,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: space.md, paddingBottom: space.xl },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   stack: { gap: space.lg },
   section: { borderWidth: 1, borderRadius: 16, padding: space.md, gap: space.md },
   sectionTitle: { fontSize: type.heading, fontWeight: '700' },

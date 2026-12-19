@@ -12,7 +12,7 @@ import { KilnNotes } from '@/components/kiln/KilnNotes';
 import { listProjects, type ProjectListItem } from '@/db/projectsRepo';
 import type { ProjectKind } from '@/db/types';
 import { kindLabel } from '@/domain/projects';
-import { space, tapTarget, type, useColors } from '@/theme/theme';
+import { displayTitle, space, tapTarget, type, useColors } from '@/theme/theme';
 import { SplitView, useIsOpen, useOpenItem } from '@/components/split';
 import { onDataChanged } from '@/lib/dataChanged';
 import ProjectDetailScreen from '@/app/projects/[id]/index';
@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   top: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.sm, gap: space.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   addButton: { minHeight: 48, paddingHorizontal: space.md },
   list: { paddingHorizontal: space.md, paddingBottom: space.xl, flexGrow: 1 },
   filters: { gap: space.sm, paddingTop: space.md, paddingBottom: space.sm },

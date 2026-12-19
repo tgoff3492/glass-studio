@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, Tabs, usePathname } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { countLowGlass } from '@/db/glassRepo';
@@ -13,7 +14,7 @@ import { logError } from '@/lib/errorLog';
 import { startSync } from '@/lib/sync/manager';
 import { countLowSupplies } from '@/db/suppliesRepo';
 import { onShoppingChanged } from '@/lib/shoppingCount';
-import { type, useColors } from '@/theme/theme';
+import { jewels, type, useColors } from '@/theme/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -41,11 +42,12 @@ export default function TabLayout() {
         // Taller than the default so the larger labels aren't clipped.
         tabBarStyle: {
           backgroundColor: c.surface,
-          borderTopColor: c.border,
+          borderTopWidth: 0,
           height: 68 + insets.bottom,
           paddingTop: 4,
           paddingBottom: insets.bottom + 4,
         },
+        tabBarBackground: () => <TabBackground />,
         tabBarItemStyle: { height: 58 },
         tabBarLabelStyle: { fontSize: type.small, fontWeight: '600', lineHeight: type.small * 1.3 },
       }}
@@ -66,6 +68,22 @@ export default function TabLayout() {
       {/* Kathryn's kiln has its own app, so the kiln log waits. The screen stays for a future link to it. */}
       <Tabs.Screen name="kiln" options={{ href: null }} />
     </Tabs>
+  );
+}
+
+const STRIP = [3, 2, 4, 2, 3];
+
+/** The tab bar's ground, topped with a thin row of jewel-tone glass set in lead. */
+function TabBackground() {
+  const c = useColors();
+  return (
+    <View style={{ flex: 1, backgroundColor: c.surface }}>
+      <View style={{ flexDirection: 'row', height: 5, gap: 2, backgroundColor: c.lead }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {jewels.map((j, i) => (
+          <View key={j} style={{ flex: STRIP[i], backgroundColor: j }} />
+        ))}
+      </View>
+    </View>
   );
 }
 

@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { space, type, useColors } from '@/theme/theme';
+import { displayTitle, space, type, useColors } from '@/theme/theme';
 
 type Props = {
   title: string;
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, alignItems: 'center' },
   // Keeps lines a comfortable length on iPad.
   column: { width: '100%', maxWidth: 640, gap: space.md },
-  title: { fontSize: type.title, fontWeight: '700' },
+  title: displayTitle,
   phase: { fontSize: type.label, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
   summary: { fontSize: type.body, lineHeight: type.body * 1.4 },
   card: { borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.md },

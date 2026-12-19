@@ -143,7 +143,7 @@ export default function WelcomeScreen() {
     >
       {/* The first frame sits underneath, so there is never a blank screen while the film starts. */}
       <Image source={still ? LAST_FRAME : FIRST_FRAME} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} />
-      {!still && <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />}
+      {!still && <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} playsInline />}
 
       {/* A soft night-violet shade over the lower floor, so the words read over the light. */}
       <Animated.View style={[styles.scrim, { opacity: scrim }]} pointerEvents="none">

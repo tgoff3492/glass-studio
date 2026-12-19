@@ -6,7 +6,7 @@
  * The version is still recorded when she finishes it, so the record of which welcome a
  * device has seen stays meaningful if it's ever needed again.
  */
-export const WELCOME_VERSION = 'katharos-2';
+export const WELCOME_VERSION = 'katharos-3';
 
 let playedThisLaunch = false;
 

@@ -1,0 +1,22 @@
+{
+  "name": "Katharos",
+  "short_name": "Katharos",
+  "id": "/glass-studio/",
+  "start_url": "/glass-studio/",
+  "scope": "/glass-studio/",
+  "display": "standalone",
+  "background_color": "#0B0614",
+  "theme_color": "#F7F3FB",
+  "icons": [
+    {
+      "src": "/glass-studio/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/glass-studio/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
